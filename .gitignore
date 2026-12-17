@@ -1,0 +1,35 @@
+# Dependencies and build output (any app folder)
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment files: never commit secrets (keep *.env.example)
+.env
+.env.*
+!.env.example
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+*.tfplan
+
+# Logs
+*.log
+logs/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Local Claude settings
+.claude/settings.local.json

@@ -1,0 +1,34 @@
+# SIA: Student Intelligence & Assistance
+
+*Intelligence that connects. Assistance that matters.*
+
+A secure, cloud-native, AI-assisted student support platform. Students reach verified institutional information and support providers through WhatsApp and the web; administrators and support providers manage requests, referrals and follow-ups in dedicated portals.
+
+## Repository layout
+
+| Folder | What it holds |
+| --- | --- |
+| [`BE-backend/`](BE-backend/) | API and worker: NestJS 12, MongoDB Atlas, LangGraph + Gemini (RAG), WhatsApp, notifications |
+| [`FE-Frontend/`](FE-Frontend/) | React web app: student interface, provider portal, admin dashboard |
+| [`infra/`](infra/) | Terraform for AWS (App Runner, ECR, S3, SQS, SES, Secrets Manager, IAM, CloudWatch) |
+| [`docs/`](docs/) | Proposal, architecture diagrams, decision records |
+| `.github/` | CI/CD workflows (path-filtered per app), PR template |
+
+The backend implementation and setup plan is in [`BE-backend/docs/IMPLEMENTATION_PLAN.md`](BE-backend/docs/IMPLEMENTATION_PLAN.md).
+
+## Running locally
+
+Backend (Node.js 22+, pnpm):
+
+```bash
+cd BE-backend
+cp .env.example .env   # then fill in the values
+pnpm install
+pnpm run start:dev     # http://localhost:3000
+```
+
+Frontend: see [`FE-Frontend/README.md`](FE-Frontend/README.md).
+
+## Security
+
+This repository is public. Never commit `.env` files, keys or tokens: secrets live in GitHub Actions secrets and AWS Secrets Manager.
