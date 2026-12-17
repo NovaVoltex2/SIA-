@@ -10,7 +10,7 @@ describe('MongoRefreshTokenStore (contract)', () => {
 
   beforeAll(async () => {
     connection = await mongoose
-      .createConnection(process.env.MONGODB_URI!, { dbName: 'sia_test_auth_store' })
+      .createConnection(process.env.MONGODB_URI!, { dbName: `${new URL(process.env.MONGODB_URI!).pathname.slice(1) || 'sia_test'}_auth_store` })
       .asPromise();
     await connection.dropDatabase();
     await new MongoRefreshTokenStore(connection, noRegistry).onModuleInit();

@@ -1,13 +1,19 @@
-# Local development dependencies for SIA.
-#   docker compose up -d mongo        # MongoDB only (enough for the backend today)
-#   docker compose --profile aws up -d  # + LocalStack (S3, SQS, SES) from Phase 2/4
+# Local development infrastructure for SIA: the AWS services the backend uses, emulated.
+#
+#   docker compose up -d                       # everything below
+#   cd BE-backend && pnpm run infra:init       # create the bucket and queues (idempotent)
+#   cd BE-backend && pnpm run infra:check      # is everything reachable?
+#   docker compose down                        # stop (data kept in volumes); add -v to wipe
+#
+# Each emulator speaks the real AWS API, so the backend switches to AWS by changing
+# environment variables only (docs/INFRASTRUCTURE_PLAN.md, docs/AWS_MIGRATION_GUIDE.md).
 # Ports bind to 127.0.0.1 only: nothing here is reachable from the network.
 name: sia
 
 services:
   mongo:
-    # MongoDB with Atlas Search / Vector Search, same engine as Atlas (needed for RAG in Phase 3).
-    # Connection string: mongodb://127.0.0.1:27017/sia?directConnection=true
+    # MongoDB Atlas (local): same engine, Atlas Search and Vector Search (RAG in Phase 3).
+    # mongodb://127.0.0.1:27017/sia?directConnection=true
     image: mongodb/mongodb-atlas-local:8
     ports:
       - '127.0.0.1:27017:27017'
@@ -21,22 +27,51 @@ services:
       retries: 30
       start_period: 20s
 
-  localstack:
-    # Local AWS (S3, SQS, SES, Secrets Manager). Not used until Phase 2 (files) and Phase 4 (queues).
-    # Check LocalStack's current licence terms before relying on it; set LOCALSTACK_AUTH_TOKEN if required.
-    profiles: ['aws']
-    image: localstack/localstack:4
+  s3:
+    # Amazon S3 → RustFS (S3-compatible, enforces credentials and presigned-URL signatures).
+    # Endpoint http://127.0.0.1:9000, path-style. Console: http://127.0.0.1:9001
+    image: rustfs/rustfs:latest
     ports:
-      - '127.0.0.1:4566:4566'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     environment:
-      SERVICES: s3,sqs,ses,secretsmanager
-      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      RUSTFS_ACCESS_KEY: ${LOCAL_AWS_ACCESS_KEY_ID:-sialocal}
+      RUSTFS_SECRET_KEY: ${LOCAL_AWS_SECRET_ACCESS_KEY:-sialocalsecret}
+      RUSTFS_CONSOLE_ENABLE: 'true'
+      # Same region as production, so bucket location constraints match.
+      RUSTFS_REGION: eu-west-1
     volumes:
-      - localstack-data:/var/lib/localstack
+      - s3-data:/data
+    healthcheck:
+      # 403 without credentials means it's up.
+      test: ['CMD-SHELL', 'curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9000/ | grep -qE "^(200|403)$"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
-  # WuzAPI + Postgres for the WhatsApp MVP are added in Phase 4.
+  sqs:
+    # Amazon SQS → ElasticMQ (SQS API, DLQ redrive policies). Endpoint http://127.0.0.1:9324,
+    # queue URLs http://127.0.0.1:9324/000000000000/<name>. Stats UI: http://127.0.0.1:9325
+    image: softwaremill/elasticmq-native:latest
+    ports:
+      - '127.0.0.1:9324:9324'
+      - '127.0.0.1:9325:9325'
+    volumes:
+      - ./infra/local/elasticmq.conf:/opt/elasticmq.conf:ro
+
+  mail:
+    # Amazon SES (SMTP interface) → Mailpit: catches every email. Inbox: http://127.0.0.1:8025
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+
+  # WuzAPI + Postgres for the WhatsApp MVP are added with the WhatsApp channel (Phase 4).
 
 volumes:
   mongo-data:
   mongo-config:
-  localstack-data:
+  s3-data:

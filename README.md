@@ -21,13 +21,16 @@ The backend implementation and setup plan is in [`BE-backend/docs/IMPLEMENTATION
 Backend (Node.js 24+, pnpm 12, Docker):
 
 ```bash
-docker compose up -d mongo   # local MongoDB (Atlas Local, with vector search)
+docker compose up -d         # MongoDB, S3 (RustFS), SQS (ElasticMQ), email (Mailpit)
 cd BE-backend
-cp .env.example .env         # then fill in the values
+cp .env.example .env         # then set AUTH_ACCESS_TOKEN_KEY and DATA_ENCRYPTION_KEY
 pnpm install
+pnpm run infra:init          # local bucket and queues (idempotent)
 pnpm run start:dev           # API at http://localhost:3000/api/v1, docs at /docs, probes at /health and /ready
 pnpm test && pnpm run test:e2e
 ```
+
+Local AWS emulation, consoles and troubleshooting: [`docs/INFRASTRUCTURE_PLAN.md`](docs/INFRASTRUCTURE_PLAN.md). Moving to AWS: [`docs/AWS_MIGRATION_GUIDE.md`](docs/AWS_MIGRATION_GUIDE.md).
 
 Frontend: see [`FE-Frontend/README.md`](FE-Frontend/README.md).
 
