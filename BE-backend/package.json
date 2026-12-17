@@ -21,7 +21,8 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "admin:create": "nest build && node --env-file=.env dist/cli/create-super-admin.js"
+    "admin:create": "nest build && node --env-file=.env dist/cli/create-super-admin.js",
+    "seed:network": "nest build && node --env-file=.env dist/cli/seed-network.js"
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",

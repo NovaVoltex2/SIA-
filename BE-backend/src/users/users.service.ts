@@ -1,13 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AuthenticationContext,
   PasswordHasher,
   TokenService,
 } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
+import { ProvidersRepository } from '../network/providers.repository.js';
 import { UsersRepository } from './users.repository.js';
 import { UserPolicy } from './users.policy.js';
-import type { User } from './user.types.js';
+import type { Role, User } from './user.types.js';
 import type { CreateStaffInput, ListUsersQuery, UpdateUserInput } from './users.schemas.js';
 
 /** Account administration. Every method checks UserPolicy against the signed-in user. */
@@ -19,11 +20,13 @@ export class UsersService {
     private readonly tokens: TokenService,
     private readonly authorization: AuthorizationService,
     private readonly context: AuthenticationContext,
+    private readonly providers: ProvidersRepository,
   ) {}
 
   async createStaff(input: CreateStaffInput): Promise<User> {
     const actor = this.context.requireUser();
     await this.authorization.authorize(UserPolicy, 'grant', actor, input.roles);
+    await this.assertProviderLink(input.roles, input.providerId);
     const { password, ...rest } = input;
     return this.users.create({ ...rest, passwordHash: await this.passwordHasher.hash(password) });
   }
@@ -45,6 +48,12 @@ export class UsersService {
     if (changes.roles) {
       await this.authorization.authorize(UserPolicy, 'grant', actor, changes.roles);
     }
+    if (changes.roles || changes.providerId) {
+      await this.assertProviderLink(
+        changes.roles ?? target.roles,
+        changes.providerId ?? target.providerId,
+      );
+    }
 
     const updated = await this.users.update(id, changes);
     if (!updated) throw new NotFoundException('User not found');
@@ -55,5 +64,15 @@ export class UsersService {
       await this.tokens.revokeAll(id);
     }
     return updated;
+  }
+
+  /** Provider staff belong to a provider: it must exist and not be archived. */
+  private async assertProviderLink(roles: readonly Role[], providerId?: string) {
+    if (roles.includes('provider') && !providerId) {
+      throw new BadRequestException('providerId is required for the provider role');
+    }
+    if (providerId && !(await this.providers.isAssignable(providerId))) {
+      throw new BadRequestException('providerId does not name an active provider');
+    }
   }
 }

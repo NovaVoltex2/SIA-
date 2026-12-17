@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { email, newPassword } from '../auth/auth.schemas.js';
 import { ROLES, USER_STATUSES } from './user.types.js';
 
+export const objectId = z.string().regex(/^[0-9a-f]{24}$/i, 'must be a valid id');
+
 const roles = z
   .array(z.enum(ROLES))
   .min(1)
@@ -16,7 +18,8 @@ export const createStaffSchema = z.strictObject({
   roles: roles.refine((value) => !value.includes('student'), {
     message: 'students register themselves',
   }),
-  providerId: z.string().trim().min(1).max(64).optional(),
+  /** Required for the `provider` role: the SIA Network provider they work for. */
+  providerId: objectId.optional(),
 });
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;
 
@@ -25,7 +28,7 @@ export const updateUserSchema = z
     displayName: z.string().trim().min(2).max(100),
     roles,
     status: z.enum(USER_STATUSES),
-    providerId: z.string().trim().min(1).max(64),
+    providerId: objectId,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Nothing to update');
@@ -39,4 +42,3 @@ export const listUsersSchema = z.object({
 });
 export type ListUsersQuery = z.infer<typeof listUsersSchema>;
 
-export const objectId = z.string().regex(/^[0-9a-f]{24}$/i, 'must be a valid id');

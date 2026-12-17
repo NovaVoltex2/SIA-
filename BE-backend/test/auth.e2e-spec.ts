@@ -1,68 +1,35 @@
-import { PasswordHasher } from '@nestjs/authentication';
-import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
-import { ThrottlerStorage } from '@nestjs/throttler';
-import type { Connection } from 'mongoose';
-import request from 'supertest';
-import { AppModule } from '../src/app.module.js';
-import { configureApp, createLogger } from '../src/app.setup.js';
-import { UsersRepository } from '../src/users/users.repository.js';
+import type request from 'supertest';
+import { ProvidersRepository } from '../src/network/providers.repository.js';
 import type { Role } from '../src/users/user.types.js';
-
-const PASSWORD = 'correct horse battery';
+import { createTestApp, TEST_PASSWORD as PASSWORD, type TestApp } from './support/test-app.js';
 
 describe('Authentication and accounts (e2e)', () => {
   let app: NestExpressApplication;
   let http: ReturnType<typeof request>;
-  let seq = 0;
-
-  /** A unique email per call, so tests don't depend on each other's accounts. */
-  const uniqueEmail = (prefix: string) => `${prefix}.${Date.now()}.${seq++}@example.edu`;
+  let testApp: TestApp;
+  const uniqueEmail = (prefix: string) => testApp.uniqueEmail(prefix);
+  const seed = (roles: Role[]) => testApp.signedIn(roles);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      // The default hash cost (~0.3 s, 128 MiB) would make the suite slow.
-      .overrideProvider(PasswordHasher)
-      .useValue(new PasswordHasher({ logN: 10 }))
-      // Rate limits are checked in app.e2e-spec.ts; here they'd trip on the number of sign-ins.
-      .overrideProvider(ThrottlerStorage)
-      .useValue({
-        increment: async () => ({
-          totalHits: 1,
-          timeToExpire: 60,
-          isBlocked: false,
-          timeToBlockExpire: 0,
-        }),
-      })
-      .compile();
-
-    app = moduleRef.createNestApplication<NestExpressApplication>({
-      logger: createLogger('test'),
-    });
-    configureApp(app);
-    await app.init();
-    await app.get<Connection>(getConnectionToken()).collection('users').deleteMany({});
-    http = request(app.getHttpServer());
+    testApp = await createTestApp();
+    ({ app, http } = testApp);
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  /** Creates an account directly (no policy), then signs it in through the real route. */
-  async function seed(roles: Role[]) {
-    const email = uniqueEmail(roles[0]);
-    const passwordHash = await app.get(PasswordHasher).hash(PASSWORD);
-    const user = await app.get(UsersRepository).create({
-      email,
-      passwordHash,
-      displayName: `Test ${roles.join('+')}`,
-      roles,
+  /** Provider accounts must point at a real provider. */
+  const createProvider = () =>
+    app.get(ProvidersRepository).create({
+      name: 'Counselling Unit',
+      type: 'counselling',
+      categories: [],
+      locations: [],
+      contact: {},
+      acceptingReferrals: true,
     });
-    const res = await http.post('/api/v1/auth/sign-in').send({ email, password: PASSWORD }).expect(200);
-    return { user, email, accessToken: res.body.accessToken as string, refreshToken: res.body.refreshToken as string };
-  }
 
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -196,6 +163,7 @@ describe('Authentication and accounts (e2e)', () => {
 
     it('lets an admin create staff accounts, but not admins', async () => {
       const admin = await seed(['admin']);
+      const unit = await createProvider();
       const staff = await http
         .post('/api/v1/admin/users')
         .set(bearer(admin.accessToken))
@@ -204,10 +172,10 @@ describe('Authentication and accounts (e2e)', () => {
           password: PASSWORD,
           displayName: 'Counselling Unit',
           roles: ['provider'],
-          providerId: 'counselling-unit',
+          providerId: unit.id,
         })
         .expect(201);
-      expect(staff.body).toMatchObject({ roles: ['provider'], providerId: 'counselling-unit' });
+      expect(staff.body).toMatchObject({ roles: ['provider'], providerId: unit.id });
 
       await http
         .post('/api/v1/admin/users')
@@ -275,9 +243,9 @@ describe('Authentication and accounts (e2e)', () => {
       const ok = await http
         .patch(`/api/v1/admin/users/${provider.user.id}`)
         .set(bearer(admin.accessToken))
-        .send({ roles: ['provider', 'rights_officer'] })
+        .send({ roles: ['rights_officer'] })
         .expect(200);
-      expect(ok.body.roles).toEqual(['provider', 'rights_officer']);
+      expect(ok.body.roles).toEqual(['rights_officer']);
     });
 
     it('applies a role change on the next request (roles are not read from the token)', async () => {

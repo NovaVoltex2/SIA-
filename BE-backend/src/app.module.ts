@@ -9,6 +9,7 @@ import { RateLimitModule } from './common/rate-limit.module.js';
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { NetworkModule } from './network/network.module.js';
 import { observeEnabled, ObserveModule } from './observe.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module.js';
     HealthModule,
     UsersModule,
     AuthModule,
+    NetworkModule,
     // Feature modules (network, response, intelligence...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.
