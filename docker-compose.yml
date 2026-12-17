@@ -1,0 +1,42 @@
+# Local development dependencies for SIA.
+#   docker compose up -d mongo        # MongoDB only (enough for the backend today)
+#   docker compose --profile aws up -d  # + LocalStack (S3, SQS, SES) from Phase 2/4
+# Ports bind to 127.0.0.1 only: nothing here is reachable from the network.
+name: sia
+
+services:
+  mongo:
+    # MongoDB with Atlas Search / Vector Search, same engine as Atlas (needed for RAG in Phase 3).
+    # Connection string: mongodb://127.0.0.1:27017/sia?directConnection=true
+    image: mongodb/mongodb-atlas-local:8
+    ports:
+      - '127.0.0.1:27017:27017'
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ ping: 1 }).ok']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  localstack:
+    # Local AWS (S3, SQS, SES, Secrets Manager). Not used until Phase 2 (files) and Phase 4 (queues).
+    # Check LocalStack's current licence terms before relying on it; set LOCALSTACK_AUTH_TOKEN if required.
+    profiles: ['aws']
+    image: localstack/localstack:4
+    ports:
+      - '127.0.0.1:4566:4566'
+    environment:
+      SERVICES: s3,sqs,ses,secretsmanager
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+    volumes:
+      - localstack-data:/var/lib/localstack
+
+  # WuzAPI + Postgres for the WhatsApp MVP are added in Phase 4.
+
+volumes:
+  mongo-data:
+  mongo-config:
+  localstack-data:

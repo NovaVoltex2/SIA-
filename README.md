@@ -18,13 +18,15 @@ The backend implementation and setup plan is in [`BE-backend/docs/IMPLEMENTATION
 
 ## Running locally
 
-Backend (Node.js 22+, pnpm):
+Backend (Node.js 24+, pnpm 12, Docker):
 
 ```bash
+docker compose up -d mongo   # local MongoDB (Atlas Local, with vector search)
 cd BE-backend
-cp .env.example .env   # then fill in the values
+cp .env.example .env         # then fill in the values
 pnpm install
-pnpm run start:dev     # http://localhost:3000
+pnpm run start:dev           # API at http://localhost:3000/api/v1, docs at /docs, probes at /health and /ready
+pnpm test && pnpm run test:e2e
 ```
 
 Frontend: see [`FE-Frontend/README.md`](FE-Frontend/README.md).

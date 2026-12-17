@@ -27,7 +27,7 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.module.ts` is the root module that imports the others, and `AppController` and `AppService` are samples. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
+In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.module.ts` is the root module that imports the others, and `src/app.setup.ts` (`configureApp`) applies the HTTP setup shared by `main.ts` and the e2e tests: `/api/v1` prefix (probes `/health` and `/ready` stay at the root), helmet, CORS, request ids, the global error filter (`src/common/http-exception.filter.ts`), Zod validation and Swagger at `/docs`. Environment variables are validated by `src/config/env.schema.ts`; add new ones there. Feature modules go in `AppModule` before `RateLimitModule`. Unit tests sit beside the code as `*.spec.ts` and the e2e tests are in `test/`; Vitest runs them (`pnpm test`, `pnpm run test:e2e`). The e2e tests need MongoDB: `docker compose up -d mongo` from the repo root. The implementation plan is `docs/IMPLEMENTATION_PLAN.md`.
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 

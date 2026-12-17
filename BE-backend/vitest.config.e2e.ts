@@ -6,5 +6,15 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // e2e tests need MongoDB: `docker compose up -d mongo` from the repo root (CI uses a service container).
+    env: {
+      NODE_ENV: 'test',
+      MONGODB_URI:
+        process.env.MONGODB_URI ??
+        'mongodb://127.0.0.1:27017/sia_test?directConnection=true',
+      CORS_ORIGINS: 'http://localhost:5173',
+      SWAGGER_ENABLED: 'true',
+    },
+    hookTimeout: 30_000,
   },
 });
