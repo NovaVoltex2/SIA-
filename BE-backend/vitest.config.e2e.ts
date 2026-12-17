@@ -13,8 +13,9 @@ export default defineConfig({
         process.env.MONGODB_URI ??
         'mongodb://127.0.0.1:27017/sia_test?directConnection=true',
       CORS_ORIGINS: 'http://localhost:5173',
-      // Test-only signing key (not a secret: it signs nothing outside the tests).
+      // Test-only keys (not secrets: they protect nothing outside the tests).
       AUTH_ACCESS_TOKEN_KEY: 'e2e-test-access-token-key-0123456789abcdef',
+      DATA_ENCRYPTION_KEY: 'ZTJlLXRlc3QtZGF0YS1rZXktMDEyMzQ1Njc4OWFiY2Q=',
       SWAGGER_ENABLED: 'true',
     },
     hookTimeout: 30_000,

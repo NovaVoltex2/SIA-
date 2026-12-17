@@ -84,6 +84,13 @@ export class ProvidersRepository implements OnModuleInit {
     return row ? toProvider(row) : null;
   }
 
+  async findManyByIds(ids: readonly string[]): Promise<Map<string, Provider>> {
+    const rows = await this.providers
+      .find({ _id: { $in: [...new Set(ids)].filter((id) => isValidObjectId(id)) } })
+      .lean<ProviderRow[]>();
+    return new Map(rows.map((row) => [row._id.toString(), toProvider(row)]));
+  }
+
   /** For linking staff accounts: the provider exists and isn't archived. */
   async isAssignable(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;

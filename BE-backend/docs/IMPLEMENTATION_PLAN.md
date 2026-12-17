@@ -277,6 +277,14 @@ pnpm add @nestjs/config zod @nestjs/mongoose mongoose @nestjs/swagger @nestjs/th
    - **Status: done** (`src/network`). Categories (slug, sensitivity, default urgency), with admin routes and a public list. Providers with embedded services (fewer reads; one text index covers providers and services; this differs from the separate `provider_services` collection in §4). Verification: `pending → verified | rejected`, where verifying needs a contact method. Archiving instead of deleting. Public directory `GET /api/v1/providers?q=&category=&type=&city=&page=&limit=` (verified only, ranked by relevance), `GET /api/v1/providers/:id`, `GET /api/v1/categories`. Admin `/api/v1/admin/{categories,providers}` (including `/verify`, `/reject` and `/services`). Provider portal `/api/v1/portal/provider` for staff to keep their listing current. Staff accounts with the `provider` role must be linked to a provider. Seed: `pnpm run seed:network [-- --samples]`.
    - Later: French text analysis (Atlas Search) and geo search, once locations have coordinates.
 3. **SIA Response:** requests + status machine, consents, referrals lifecycle, case notes, provider portal endpoints.
+   - **Status: done** (`src/response`).
+     - Requests: `SIA-YYYY-NNNNNN` references; the category's default urgency is a floor; the status machine is enforced in `CaseWorkflow` with conditional writes.
+     - Referrals: `pending_consent` until the student consents; at most one active per request.
+     - Consents record their scopes and text version; they can be declined or revoked.
+     - Case notes (provider plus rights officers, never admins) and per-referral messages.
+     - Request descriptions, notes and messages are encrypted at the application level (AES-256-GCM, `DATA_ENCRYPTION_KEY`; moving to a KMS data key or CSFLE later is possible through the `v1:` format version).
+     - Routes: `/api/v1/requests` (student: create, list, view, withdraw, close, consent, decline consent, revoke, messages), `/api/v1/triage/requests` (admins and rights officers: queue, triage, refer, escalate, close, notes), `/api/v1/portal/referrals` (accept, request info, redirect, decline, messages) and `/api/v1/portal/requests/:ref/{status,notes}`. Request and referral events are emitted for notifications.
+   - Later: attachments (Files step), audit entries (Audit step), the staff-approved AI summary (Phase 3), notifications on the events (Phase 4), follow-ups. Multi-step changes (for example ending a referral and moving the request) are separate conditional writes; wrap them in a MongoDB transaction if partial failures show up.
 4. **Files:** `@nestjs/storage` S3Disk, presigned upload/download, attachment validation.
 5. **Audit module** (decorator + interceptor) wired into all sensitive endpoints.
 6. **Insights v1:** aggregation pipelines for the dashboard.
@@ -411,7 +419,7 @@ MONGODB_URI=mongodb://localhost:27017/sia?directConnection=true
 
 # Auth
 AUTH_ACCESS_TOKEN_KEY=      # >= 32 random bytes (openssl rand -base64 48)
-AUTH_ENCRYPTION_KEY=        # field-level encryption key (dev only; use KMS in production)
+DATA_ENCRYPTION_KEY=        # 32 random bytes, base64 (openssl rand -base64 32); back it up
 
 # AI
 GEMINI_API_KEY=

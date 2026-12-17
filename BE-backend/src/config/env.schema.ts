@@ -54,6 +54,16 @@ export const envSchema = z.object({
   AUTH_ISSUER: z.string().min(1).default('sia-be'),
   AUTH_AUDIENCE: z.string().min(1).default('sia'),
 
+  /**
+   * AES-256-GCM key for sensitive fields at rest (request descriptions, case notes, messages):
+   * 32 random bytes, base64 (`openssl rand -base64 32`). Losing it makes that data unreadable.
+   */
+  DATA_ENCRYPTION_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be 32 bytes, base64-encoded (openssl rand -base64 32)',
+    }),
+
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 

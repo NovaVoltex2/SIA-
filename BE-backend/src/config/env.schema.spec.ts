@@ -3,6 +3,7 @@ import { envSchema } from './env.schema.js';
 const base = {
   MONGODB_URI: 'mongodb://localhost:27017/sia',
   AUTH_ACCESS_TOKEN_KEY: 'x'.repeat(32),
+    DATA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
 
 describe('envSchema', () => {
