@@ -1,6 +1,9 @@
 import { envSchema } from './env.schema.js';
 
-const base = { MONGODB_URI: 'mongodb://localhost:27017/sia' };
+const base = {
+  MONGODB_URI: 'mongodb://localhost:27017/sia',
+  AUTH_ACCESS_TOKEN_KEY: 'x'.repeat(32),
+};
 
 describe('envSchema', () => {
   it('applies defaults', () => {
@@ -42,13 +45,43 @@ describe('envSchema', () => {
   it('accepts mongodb+srv URIs', () => {
     expect(
       envSchema.safeParse({
+        ...base,
         MONGODB_URI: 'mongodb+srv://user:pass@cluster0.example.mongodb.net/sia',
       }).success,
     ).toBe(true);
   });
 
+  it('defaults the token lifetimes and claims', () => {
+    expect(envSchema.parse(base)).toMatchObject({
+      AUTH_ACCESS_TOKEN_TTL: '15m',
+      AUTH_REFRESH_TOKEN_TTL: '30d',
+      AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: '90d',
+      AUTH_ISSUER: 'sia-be',
+      AUTH_AUDIENCE: 'sia',
+    });
+  });
+
+  it('rejects an access token key under 32 bytes, or a missing one', () => {
+    expect(
+      envSchema.safeParse({ ...base, AUTH_ACCESS_TOKEN_KEY: 'short-secret' })
+        .success,
+    ).toBe(false);
+    const { AUTH_ACCESS_TOKEN_KEY: _, ...withoutKey } = base;
+    expect(envSchema.safeParse(withoutKey).success).toBe(false);
+  });
+
+  it('rejects a malformed duration', () => {
+    expect(
+      envSchema.safeParse({ ...base, AUTH_ACCESS_TOKEN_TTL: '15 minutes' })
+        .success,
+    ).toBe(false);
+  });
+
   it('rejects a missing or malformed MONGODB_URI', () => {
-    expect(envSchema.safeParse({}).success).toBe(false);
+    expect(
+      envSchema.safeParse({ AUTH_ACCESS_TOKEN_KEY: base.AUTH_ACCESS_TOKEN_KEY })
+        .success,
+    ).toBe(false);
     expect(
       envSchema.safeParse({ MONGODB_URI: 'postgres://localhost/sia' }).success,
     ).toBe(false);

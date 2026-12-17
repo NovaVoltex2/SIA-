@@ -1,0 +1,40 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { AuthenticationEvents } from '@nestjs/authentication';
+import { AuthorizationEvents } from '@nestjs/authorization';
+import type { Subscription } from 'rxjs';
+
+/**
+ * Security-relevant auth events to the logs (CloudWatch, Observe) until the audit module
+ * (later in Phase 2) stores them. A reused refresh token means one was stolen.
+ */
+@Injectable()
+export class AuthEventsListener implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('AuthEvents');
+  private readonly subscriptions: Subscription[] = [];
+
+  constructor(
+    private readonly authentication: AuthenticationEvents,
+    private readonly authorization: AuthorizationEvents,
+  ) {}
+
+  onModuleInit() {
+    this.subscriptions.push(
+      this.authentication.events$.subscribe((event) => {
+        const level = event.type === 'refresh-token-reused' ? 'warn' : 'log';
+        this.logger[level](`authentication: ${event.type}`, { event });
+      }),
+      this.authorization.events$.subscribe((event) => {
+        this.logger.warn('authorization denied', {
+          policy: event.policy,
+          ability: event.ability,
+          reason: 'reason' in event ? event.reason : undefined,
+          userId: (event.user as { id?: string } | null)?.id,
+        });
+      }),
+    );
+  }
+
+  onModuleDestroy() {
+    for (const subscription of this.subscriptions) subscription.unsubscribe();
+  }
+}

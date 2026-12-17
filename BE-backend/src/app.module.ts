@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { AuthModule } from './auth/auth.module.js';
+import { authenticationOptions } from './auth/authentication.config.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { observeEnabled, ObserveModule } from './observe.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -15,14 +20,30 @@ import { observeEnabled, ObserveModule } from './observe.js';
       appKey: process.env.OBSERVE_APP_KEY ?? '',
       appSecret: process.env.OBSERVE_APP_SECRET ?? '',
       serviceId: 'sia-be',
-      http: { ignore: ['/health', '/ready'] },
+      http: {
+        ignore: ['/health', '/ready'],
+        getUserId: (req) => String((req as { user?: { id?: string } }).user?.id ?? 'anonymous'),
+      },
     }),
     // Validates every environment variable at startup; values are read through ConfigService.
     ConfigModule.forRoot({ isGlobal: true, cache: true, validationSchema: envSchema }),
     EventEmitterModule.forRoot(),
     DatabaseModule,
+
+    // Global guards run in this order: authentication sets the user, authorization checks it.
+    // Every route needs a signed-in user unless marked @Public(), and a @Can() check or @Can.Anyone().
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: authenticationOptions,
+    }),
+    AuthorizationModule.forRoot(),
+
     HealthModule,
-    // Feature modules (auth, network, response, intelligence...) go here, before RateLimitModule.
+    UsersModule,
+    AuthModule,
+    // Feature modules (network, response, intelligence...) go here, before RateLimitModule.
+
+    // Last: its guard runs after authentication, so limits can count per user.
     RateLimitModule,
   ],
 })

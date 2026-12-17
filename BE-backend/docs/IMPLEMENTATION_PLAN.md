@@ -271,6 +271,8 @@ pnpm add @nestjs/config zod @nestjs/mongoose mongoose @nestjs/swagger @nestjs/th
 
 ### Phase 2: Core development (≈ 2–3 weeks)
 1. **Auth + users + RBAC:** custom Mongo auth store, student registration, staff invites, roles, policies, TOTP for staff. Tests: sign-in timing (no account-existence leak), token rotation, role isolation.
+   - **Status: done** (`src/auth`, `src/users`). Bearer JWTs (15 min) + rotating refresh tokens in MongoDB (`MongoRefreshTokenStore`, checked by the package's contract suite); reuse of a refresh token revokes the whole sign-in. Routes: `POST /api/v1/auth/{register,sign-in,refresh,sign-out}`, `GET /api/v1/auth/me`, `POST|GET|PATCH /api/v1/admin/users`. Every route is closed unless `@Public()`, and needs a `@Can()` check. `UserPolicy`: admins manage staff and students; admin roles and admin accounts only by a `super_admin`; nobody changes their own account; disabling an account signs it out everywhere. First `super_admin`: `pnpm run admin:create`.
+   - Still to do: staff invites by email (with the notifications module, Phase 4) and TOTP for staff.
 2. **SIA Network:** providers, services, categories, verification workflow, public directory search (text index + category/location filters).
 3. **SIA Response:** requests + status machine, consents, referrals lifecycle, case notes, provider portal endpoints.
 4. **Files:** `@nestjs/storage` S3Disk, presigned upload/download, attachment validation.
@@ -278,7 +280,7 @@ pnpm add @nestjs/config zod @nestjs/mongoose mongoose @nestjs/swagger @nestjs/th
 6. **Insights v1:** aggregation pipelines for the dashboard.
 
 ```bash
-pnpm add @nestjs/authentication @nestjs/authorization @nestjs/storage
+pnpm add @nestjs/storage   # @nestjs/authentication and @nestjs/authorization: installed
 ```
 
 ### Phase 3: AI integration (≈ 2–3 weeks)

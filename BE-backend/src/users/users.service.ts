@@ -1,0 +1,59 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  AuthenticationContext,
+  PasswordHasher,
+  TokenService,
+} from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { UsersRepository } from './users.repository.js';
+import { UserPolicy } from './users.policy.js';
+import type { User } from './user.types.js';
+import type { CreateStaffInput, ListUsersQuery, UpdateUserInput } from './users.schemas.js';
+
+/** Account administration. Every method checks UserPolicy against the signed-in user. */
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly users: UsersRepository,
+    private readonly passwordHasher: PasswordHasher,
+    private readonly tokens: TokenService,
+    private readonly authorization: AuthorizationService,
+    private readonly context: AuthenticationContext,
+  ) {}
+
+  async createStaff(input: CreateStaffInput): Promise<User> {
+    const actor = this.context.requireUser();
+    await this.authorization.authorize(UserPolicy, 'grant', actor, input.roles);
+    const { password, ...rest } = input;
+    return this.users.create({ ...rest, passwordHash: await this.passwordHasher.hash(password) });
+  }
+
+  list(query: ListUsersQuery) {
+    return this.users.list(query);
+  }
+
+  async get(id: string): Promise<User> {
+    const user = await this.users.findById(id);
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  async update(id: string, changes: UpdateUserInput): Promise<User> {
+    const actor = this.context.requireUser();
+    const target = await this.get(id); // 404 before 403
+    await this.authorization.authorize(UserPolicy, 'change', actor, target);
+    if (changes.roles) {
+      await this.authorization.authorize(UserPolicy, 'grant', actor, changes.roles);
+    }
+
+    const updated = await this.users.update(id, changes);
+    if (!updated) throw new NotFoundException('User not found');
+
+    // Access tokens stop working at once (the user is reloaded per request);
+    // revoking refresh tokens stops them from being renewed.
+    if (changes.status === 'disabled') {
+      await this.tokens.revokeAll(id);
+    }
+    return updated;
+  }
+}

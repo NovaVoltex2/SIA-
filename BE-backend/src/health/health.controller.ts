@@ -1,4 +1,5 @@
 import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import {
   HealthCheck,
   HealthCheckService,
@@ -9,6 +10,7 @@ import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/s
 
 /** Probes for App Runner / load balancers. Outside /api/v1 and never rate limited. */
 @ApiTags('health')
+@Public()
 @SkipThrottle()
 @Controller({ version: VERSION_NEUTRAL })
 export class HealthController {

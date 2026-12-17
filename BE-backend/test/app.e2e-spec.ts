@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Throttle } from '@nestjs/throttler';
@@ -8,7 +9,8 @@ import { configureApp, createLogger } from '../src/app.setup.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Test-only route: the app has no rate-limited feature routes yet. */
+/** Test-only public route with a tiny limit, to see the global rate limit at work. */
+@Public()
 @Controller('throttle-probe')
 class ThrottleProbeController {
   @Get()

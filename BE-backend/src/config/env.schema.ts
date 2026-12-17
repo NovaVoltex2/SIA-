@@ -11,6 +11,11 @@ const csv = z
       .filter(Boolean),
   );
 
+/** A lifetime such as `15m`, `30d`: digits plus s, m, h or d. */
+const duration = z
+  .string()
+  .regex(/^\d+[smhd]$/, 'must be a duration such as 15m, 12h or 30d');
+
 /**
  * Every environment variable the backend reads, validated at startup.
  * A missing or malformed value stops the app before it serves anything.
@@ -35,6 +40,19 @@ export const envSchema = z.object({
       /^mongodb(\+srv)?:\/\//,
       'must be a mongodb:// or mongodb+srv:// URI',
     ),
+
+  /** HS256 secret for access tokens: at least 32 bytes (`openssl rand -base64 48`). */
+  AUTH_ACCESS_TOKEN_KEY: z
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, {
+      message: 'must be at least 32 bytes (openssl rand -base64 48)',
+    }),
+  AUTH_ACCESS_TOKEN_TTL: duration.default('15m'),
+  AUTH_REFRESH_TOKEN_TTL: duration.default('30d'),
+  /** A sign-in can be refreshed for at most this long, however often it rotates. */
+  AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: duration.default('90d'),
+  AUTH_ISSUER: z.string().min(1).default('sia-be'),
+  AUTH_AUDIENCE: z.string().min(1).default('sia'),
 
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
