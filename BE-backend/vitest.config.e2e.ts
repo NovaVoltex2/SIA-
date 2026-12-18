@@ -31,5 +31,7 @@ export default defineConfig({
       SMTP_URL: process.env.SMTP_URL ?? 'smtp://127.0.0.1:1025',
     },
     hookTimeout: 30_000,
+    // Eleven suites share one MongoDB and the emulators in parallel; 5 s is too tight on a busy machine.
+    testTimeout: 20_000,
   },
 });
