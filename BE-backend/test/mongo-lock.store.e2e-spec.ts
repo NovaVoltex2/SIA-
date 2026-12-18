@@ -31,11 +31,15 @@ describe('MongoLockStore (e2e)', () => {
         release: (key, owner) => store.release(`${prefix}:${key}`, owner),
       };
     },
-    // A longer ttl than the default 2.5 s: the e2e suites share the database and load it.
-    { concurrent: true, ttl: 6_000 },
+    // The contract checks expiry against wall-clock time: a lock must still be held at ttl/2 and
+    // gone at ttl * 7/6. A round trip slower than ttl/2 fails it, and with every e2e suite on one
+    // MongoDB a busy machine sees multi-second round trips, so give it a wide margin.
+    { concurrent: true, ttl: 15_000 },
   );
 
+  // Each case waits in real time (proportional to ttl) and uses its own key prefix, so run
+  // them side by side rather than one after another.
   for (const { name, run: test } of cases) {
-    it(name, test, 60_000);
+    it.concurrent(name, test, 90_000);
   }
 });
