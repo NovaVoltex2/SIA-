@@ -128,4 +128,33 @@ describe('envSchema', () => {
         .success,
     ).toBe(true);
   });
+
+  it('defaults the AI settings and leaves the provider to llm.config', () => {
+    expect(envSchema.parse(base)).toMatchObject({
+      GEMINI_CHAT_MODEL: 'gemini-2.5-flash',
+      GEMINI_EMBEDDING_MODEL: 'gemini-embedding-001',
+      EMBEDDING_DIMENSIONS: 768,
+      LLM_TIMEOUT_MS: 20_000,
+      LLM_MAX_OUTPUT_TOKENS: 1024,
+      LLM_TURN_TOKEN_BUDGET: 20_000,
+      RAG_MIN_SCORE: 0.7,
+    });
+    expect(envSchema.parse(base).LLM_PROVIDER).toBeUndefined();
+    expect(envSchema.parse(base).GEMINI_API_KEY).toBeUndefined();
+    // `KEY=` in a .env file is unset, not an empty key.
+    expect(envSchema.parse({ ...base, GEMINI_API_KEY: '', LLM_PROVIDER: '' })).toMatchObject({
+      GEMINI_API_KEY: undefined,
+      LLM_PROVIDER: undefined,
+    });
+  });
+
+  it('rejects an unknown LLM_PROVIDER and out-of-range AI numbers', () => {
+    expect(envSchema.safeParse({ ...base, LLM_PROVIDER: 'openai' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, EMBEDDING_DIMENSIONS: '4' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, RAG_MIN_SCORE: '1.5' }).success).toBe(false);
+    expect(envSchema.parse({ ...base, LLM_PROVIDER: 'gemini', EMBEDDING_DIMENSIONS: '1536' })).toMatchObject({
+      LLM_PROVIDER: 'gemini',
+      EMBEDDING_DIMENSIONS: 1536,
+    });
+  });
 });
