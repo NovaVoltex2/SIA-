@@ -11,6 +11,7 @@ import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { FilesModule } from './files/files.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InsightsModule } from './insights/insights.module.js';
 import { NetworkModule } from './network/network.module.js';
 import { observeEnabled, ObserveModule } from './observe.js';
 import { ResponseModule } from './response/response.module.js';
@@ -49,6 +50,7 @@ import { UsersModule } from './users/users.module.js';
     NetworkModule,
     ResponseModule,
     FilesModule,
+    InsightsModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.

@@ -9,6 +9,7 @@ import { PortalCasesService } from './portal-cases.service.js';
 import { ReferralsRepository } from './referrals.repository.js';
 import { RequestsRepository } from './requests.repository.js';
 import { ResponsePolicy } from './response.policy.js';
+import { ResponseStatsRepository } from './response-stats.repository.js';
 import {
   CaseNoteEntity,
   CaseNoteSchema,
@@ -39,11 +40,16 @@ import { TriageService } from './triage.service.js';
     NetworkModule,
     UsersModule,
   ],
-  controllers: [StudentRequestsController, TriageController, PortalCasesController],
+  controllers: [
+    StudentRequestsController,
+    TriageController,
+    PortalCasesController,
+  ],
   providers: [
     RequestsRepository,
     ReferralsRepository,
     CaseRecordsRepository,
+    ResponseStatsRepository,
     CaseWorkflow,
     StudentRequestsService,
     TriageService,
@@ -51,7 +57,14 @@ import { TriageService } from './triage.service.js';
     ResponsePolicy,
   ],
   // The assistant (Phase 3) creates requests and referrals through these, never the models.
-  // Files reads consents (share_documents) through CaseRecordsRepository.
-  exports: [CaseWorkflow, RequestsRepository, ReferralsRepository, CaseRecordsRepository],
+  // Files reads consents (share_documents) through CaseRecordsRepository; Insights reads
+  // aggregates (counts and durations, never content) through ResponseStatsRepository.
+  exports: [
+    CaseWorkflow,
+    RequestsRepository,
+    ReferralsRepository,
+    CaseRecordsRepository,
+    ResponseStatsRepository,
+  ],
 })
 export class ResponseModule {}

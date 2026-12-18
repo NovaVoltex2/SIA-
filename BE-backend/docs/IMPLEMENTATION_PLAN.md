@@ -290,6 +290,7 @@ pnpm add @nestjs/config zod @nestjs/mongoose mongoose @nestjs/swagger @nestjs/th
    - Later: a sweeper (or S3 lifecycle rule on `requests/`) for pending uploads never confirmed; malware scanning before `ready`.
 5. **Audit module** (decorator + interceptor) wired into all sensitive endpoints.
 6. **Insights v1:** aggregation pipelines for the dashboard.
+   - **Status: done** (`src/insights`, pipelines in `src/response/response-stats.repository.ts`). `GET /api/v1/admin/insights/{overview,requests-by-category,response-times,referral-outcomes,providers/load,export.csv}` with `from`, `to` (default 30 days, max 366), `categorySlug`, `providerId`; admins and rights officers; cells under 3 hidden from all but super admins. Later: complementary suppression (a hidden cell can be worked out from a total), caching, more datasets.
 
 ```bash
 pnpm add @nestjs/storage   # @nestjs/authentication and @nestjs/authorization: installed
