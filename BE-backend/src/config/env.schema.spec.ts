@@ -71,6 +71,21 @@ describe('envSchema', () => {
     expect(envSchema.safeParse(withoutKey).success).toBe(false);
   });
 
+  it('keeps queue consumers off and SMS unconfigured by default', () => {
+    const env = envSchema.parse(base);
+    expect(env).toMatchObject({
+      QUEUE_CONSUMERS_ENABLED: false,
+      QUEUE_CONCURRENCY: 5,
+      NOTIFICATIONS_SWEEP_AFTER_MINUTES: 10,
+    });
+    expect(env.AFRICASTALKING_API_KEY).toBeUndefined();
+    expect(envSchema.parse({ ...base, QUEUE_CONSUMERS_ENABLED: 'true' }).QUEUE_CONSUMERS_ENABLED).toBe(true);
+    // `KEY=` in .env means unset.
+    const blank = envSchema.parse({ ...base, AFRICASTALKING_API_KEY: '', WEB_APP_URL: '' });
+    expect(blank.AFRICASTALKING_API_KEY).toBeUndefined();
+    expect(blank.WEB_APP_URL).toBeUndefined();
+  });
+
   it('rejects a malformed duration', () => {
     expect(
       envSchema.safeParse({ ...base, AUTH_ACCESS_TOKEN_TTL: '15 minutes' })

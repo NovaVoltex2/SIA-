@@ -1,6 +1,6 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
@@ -33,15 +33,21 @@ export interface SignedInUser {
  * - rate limits off (they're tested in app.e2e-spec.ts).
  * Accounts get unique emails, so suites and tests don't depend on each other's data.
  */
-export async function createTestApp(): Promise<TestApp> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+export async function createTestApp(
+  options: {
+    /** Extra provider overrides, e.g. `QUEUE_OPTIONS` to consume from a queue of the test's own. */
+    override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
+): Promise<TestApp> {
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PasswordHasher)
     .useValue(new PasswordHasher({ logN: 10 }))
     .overrideProvider(ThrottlerStorage)
     .useValue({
       increment: async () => ({ totalHits: 1, timeToExpire: 60, isBlocked: false, timeToBlockExpire: 0 }),
-    })
-    .compile();
+    });
+  if (options.override) builder = options.override(builder);
+  const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: createLogger('test') });
   configureApp(app);
