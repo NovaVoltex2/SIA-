@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import { QueueService } from '../queue/queue.service.js';
+import { WhatsAppChannel } from '../whatsapp/whatsapp.channel.js';
 import { SMS_SENDER, type SmsSender } from './channels/sms.channel.js';
 import {
   defaultPrefs,
@@ -43,6 +44,7 @@ export class NotificationsService {
     private readonly queue: QueueService,
     private readonly config: ConfigService<Env, true>,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly whatsapp: WhatsAppChannel,
   ) {}
 
   async dispatch(
@@ -142,7 +144,8 @@ export class NotificationsService {
         if (!this.sms.configured) return 'sms not configured';
         return prefs.phone ? undefined : 'no phone number';
       case 'whatsapp':
-        return 'whatsapp not available yet';
+        // Whether the student linked a number is checked at delivery (the worker loads it).
+        return this.whatsapp.enabled ? undefined : 'whatsapp not configured';
       default:
         return undefined;
     }

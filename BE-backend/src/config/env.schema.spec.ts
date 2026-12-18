@@ -115,4 +115,17 @@ describe('envSchema', () => {
       envSchema.safeParse({ ...base, SWAGGER_ENABLED: 'maybe' }).success,
     ).toBe(false);
   });
+
+  it('leaves WhatsApp disabled by default and checks its values', () => {
+    const env = envSchema.parse(base);
+    expect(env.WUZAPI_URL).toBeUndefined();
+    expect(env.WUZAPI_USER_TOKEN).toBeUndefined();
+    expect(env.WUZAPI_WEBHOOK_HMAC_KEY).toBeUndefined();
+    expect(envSchema.safeParse({ ...base, WUZAPI_URL: 'not a url' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, WUZAPI_WEBHOOK_HMAC_KEY: 'short' }).success).toBe(false);
+    expect(
+      envSchema.safeParse({ ...base, WUZAPI_URL: 'http://127.0.0.1:8088', WUZAPI_WEBHOOK_HMAC_KEY: 'k'.repeat(32) })
+        .success,
+    ).toBe(true);
+  });
 });

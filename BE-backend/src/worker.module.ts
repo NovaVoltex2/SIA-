@@ -13,6 +13,8 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { NotificationsSweeper } from './notifications/notifications.sweeper.js';
 import { observeEnabled, ObserveModule } from './observe.js';
 import { QueueModule } from './queue/queue.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { WhatsAppWorkerModule } from './whatsapp/whatsapp.module.js';
 
 /** Jobs that only the worker runs (scheduled, on one instance). */
 @Module({
@@ -45,6 +47,10 @@ class WorkerJobsModule {}
     ScheduleModule.forRoot(),
     DistributedLocksModule,
     NotificationsModule,
+    // whatsapp.inbound jobs and the session check; AuditModule records their events (links,
+    // sent messages) here too, since they happen in this process.
+    WhatsAppWorkerModule,
+    AuditModule,
     WorkerJobsModule,
   ],
 })

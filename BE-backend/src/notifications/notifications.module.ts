@@ -4,11 +4,12 @@ import { MailModule, SmtpTransport } from '@nestjs/mail';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Env } from '../config/env.schema.js';
 import { UsersModule } from '../users/users.module.js';
+import { WhatsAppCoreModule } from '../whatsapp/whatsapp.module.js';
 import { AfricasTalkingSmsSender } from './channels/africastalking.sms.js';
 import { NOTIFICATION_CHANNELS } from './channels/channel.types.js';
 import { EmailChannel } from './channels/email.channel.js';
 import { SMS_SENDER, SmsChannel, UnconfiguredSmsSender } from './channels/sms.channel.js';
-import { WhatsAppChannel } from './channels/whatsapp.channel.js';
+import { WhatsAppNotificationChannel } from './channels/whatsapp.channel.js';
 import { NotificationDelivery } from './notification-delivery.service.js';
 import { NotificationStream } from './notification-stream.service.js';
 import {
@@ -44,6 +45,7 @@ import { NotificationsService } from './notifications.service.js';
       }),
     }),
     UsersModule,
+    WhatsAppCoreModule,
   ],
   controllers: [NotificationsController],
   providers: [
@@ -55,7 +57,7 @@ import { NotificationsService } from './notifications.service.js';
     NotificationDelivery,
     EmailChannel,
     SmsChannel,
-    WhatsAppChannel,
+    WhatsAppNotificationChannel,
     {
       provide: SMS_SENDER,
       inject: [ConfigService],
@@ -70,8 +72,8 @@ import { NotificationsService } from './notifications.service.js';
     },
     {
       provide: NOTIFICATION_CHANNELS,
-      inject: [EmailChannel, SmsChannel, WhatsAppChannel],
-      useFactory: (...channels: (EmailChannel | SmsChannel | WhatsAppChannel)[]) => channels,
+      inject: [EmailChannel, SmsChannel, WhatsAppNotificationChannel],
+      useFactory: (...channels: (EmailChannel | SmsChannel | WhatsAppNotificationChannel)[]) => channels,
     },
   ],
   exports: [NotificationsService],

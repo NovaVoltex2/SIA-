@@ -10,6 +10,8 @@ import helmet from 'helmet';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { requestId } from './common/request-id.js';
 import type { Env } from './config/env.schema.js';
+import { rawJsonBody } from './whatsapp/webhook-body.middleware.js';
+import { MAX_WEBHOOK_BODY_BYTES, WHATSAPP_WEBHOOK_PATH } from './whatsapp/whatsapp.types.js';
 
 export const API_PREFIX = 'api';
 /** Routes outside /api/v1: probes for the platform. */
@@ -61,6 +63,9 @@ export function configureApp(app: NestExpressApplication) {
     credentials: true,
     exposedHeaders: ['x-request-id', 'retry-after', 'content-disposition'],
   });
+  // The WhatsApp webhook keeps its raw bytes (signature check) and takes larger bodies (base64
+  // media); registered first, so the global parser skips it.
+  app.use(WHATSAPP_WEBHOOK_PATH, rawJsonBody(MAX_WEBHOOK_BODY_BYTES));
   app.useBodyParser('json', { limit: '100kb' });
 
   // /api/v1/<resource>; probes stay at /health and /ready.
