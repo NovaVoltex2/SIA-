@@ -3,6 +3,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { authenticationOptions } from './auth/authentication.config.js';
 import { EncryptionModule } from './common/encryption/encryption.module.js';
@@ -51,6 +52,7 @@ import { UsersModule } from './users/users.module.js';
     ResponseModule,
     FilesModule,
     InsightsModule,
+    AuditModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.

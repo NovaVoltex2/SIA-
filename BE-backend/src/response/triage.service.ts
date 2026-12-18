@@ -69,6 +69,9 @@ export class TriageService {
           at: new Date(),
           note: `Reclassified (${described})`,
         })) ?? request;
+      this.workflow.emit(ResponseEvents.requestReclassified, request, actor.id, undefined, {
+        changed: Object.keys(changes),
+      });
     }
     return this.detail(request);
   }

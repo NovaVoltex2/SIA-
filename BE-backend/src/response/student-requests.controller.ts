@@ -25,6 +25,7 @@ import {
   type StudentRequestsQuery,
 } from './response.schemas.js';
 import { StudentRequestsService } from './student-requests.service.js';
+import { Audited } from '../audit/audited.decorator.js';
 
 @ApiTags('requests (student)')
 @ApiBearerAuth()
@@ -53,6 +54,7 @@ export class StudentRequestsController {
   }
 
   @Get(':ref')
+  @Audited('request.viewed', { resourceType: 'assistance_request', idParam: 'ref' })
   get(@Param('ref', { schema: requestRef }) ref: string) {
     return this.requests.get(ref);
   }
@@ -106,6 +108,7 @@ export class StudentRequestsController {
   }
 
   @Get(':ref/referrals/:referralId/messages')
+  @Audited('referral.messages_viewed', { resourceType: 'referral', idParam: 'referralId' })
   messages(
     @Param('ref', { schema: requestRef }) ref: string,
     @Param('referralId', { schema: objectId }) referralId: string,
