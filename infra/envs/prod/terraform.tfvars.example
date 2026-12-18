@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored) and adjust.
+frontend_origins = ["https://sia.example.org"]
+mail_domain      = "sia.example.org"
+mail_from        = "SIA <no-reply@sia.example.org>"
+alarm_email      = "ops@example.org"
+static_egress    = true # fixed IP for the MongoDB Atlas access list (NAT cost)

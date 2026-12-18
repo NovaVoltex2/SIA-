@@ -1,0 +1,88 @@
+name: Backend deploy
+
+# Builds the backend image, scans it, pushes it to ECR and rolls both App Runner services
+# (API and worker) onto it. AWS access is through GitHub OIDC (infra/bootstrap), no stored keys.
+#
+# Does nothing until these repository variables exist (Settings → Secrets and variables →
+# Actions → Variables), so it is safe to merge before AWS is set up:
+#   AWS_ROLE_ARN           bootstrap output github_deploy_role_arn
+#   AWS_REGION             e.g. eu-west-1
+#   ECR_REPOSITORY         e.g. sia-prod-backend
+#   APP_RUNNER_API_ARN     envs/<env> output service_arns.api
+#   APP_RUNNER_WORKER_ARN  envs/<env> output service_arns.worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'BE-backend/**'
+      - '.github/workflows/backend-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC
+
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, scan, push and deploy
+    if: ${{ vars.AWS_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build image
+        working-directory: BE-backend
+        run: docker build --build-arg GIT_SHA=${{ github.sha }} -t "$IMAGE" .
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+
+      - name: Scan image (fail on fixable HIGH/CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress "$IMAGE"
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+
+      - name: Push image
+        run: docker push "$IMAGE"
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+
+      - name: Deploy to App Runner
+        run: |
+          for arn in "$API_ARN" "$WORKER_ARN"; do
+            current=$(aws apprunner describe-service --service-arn "$arn" \
+              --query 'Service.SourceConfiguration' --output json)
+            updated=$(echo "$current" | jq --arg img "$IMAGE" \
+              '.ImageRepository.ImageIdentifier = $img | del(.CodeRepository)')
+            aws apprunner update-service --service-arn "$arn" --source-configuration "$updated" >/dev/null
+            echo "Deploying $IMAGE to $arn"
+          done
+          for arn in "$API_ARN" "$WORKER_ARN"; do
+            for i in $(seq 1 90); do
+              status=$(aws apprunner describe-service --service-arn "$arn" --query 'Service.Status' --output text)
+              [ "$status" = "RUNNING" ] && break
+              [ "$status" = "OPERATION_IN_PROGRESS" ] || { echo "Service $arn is $status"; exit 1; }
+              sleep 10
+            done
+            [ "$status" = "RUNNING" ] || { echo "Timed out waiting for $arn"; exit 1; }
+          done
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+          API_ARN: ${{ vars.APP_RUNNER_API_ARN }}
+          WORKER_ARN: ${{ vars.APP_RUNNER_WORKER_ARN }}
