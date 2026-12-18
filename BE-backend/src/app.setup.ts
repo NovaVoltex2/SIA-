@@ -59,7 +59,7 @@ export function configureApp(app: NestExpressApplication) {
   app.enableCors({
     origin: origins.length > 0 ? origins : false,
     credentials: true,
-    exposedHeaders: ['x-request-id', 'retry-after'],
+    exposedHeaders: ['x-request-id', 'retry-after', 'content-disposition'],
   });
   app.useBodyParser('json', { limit: '100kb' });
 
