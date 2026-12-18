@@ -10,9 +10,7 @@ export const FOLLOW_UPS_LOCK = 'follow-ups:executor';
  * follow-ups that fell due. The claims are atomic too, so a second executor (a lapsed lock, a
  * manual run) never sends a follow-up twice. Provided by WorkerModule only.
  *
- * Takes the lock with `Locks.acquire()` rather than `@OnOneInstance()`: with the Observe
- * instrument (`worker.ts`), the decorated jobs are called on a proxy that `@nestjs/locks` doesn't
- * know, and they throw instead of running.
+ * Takes the lock with `Locks.acquire()`, not `@OnOneInstance()` (see the worker rule in AGENTS.md).
  */
 @Injectable()
 export class FollowUpsJob {
