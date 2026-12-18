@@ -9,6 +9,7 @@ import {
   type ResponseEventPayload,
   type StatusChangedPayload,
 } from '../response/response.events.js';
+import { FileEvents, type AttachmentEventPayload } from '../files/files.types.js';
 import type { User } from '../users/user.types.js';
 import { AuditService } from './audit.service.js';
 import type { AuditInput, AuditMeta } from './audit.types.js';
@@ -40,6 +41,11 @@ export class AuditEventsListener implements OnModuleInit, OnModuleDestroy {
           ? (payload: StatusChangedPayload) =>
               void this.audit.recordAfter(() => this.statusEntry(name, payload))
           : (payload: ResponseEventPayload) => void this.audit.record(responseEntry(name, payload));
+      this.events.on(name, listener);
+      this.listeners.push([name, listener]);
+    }
+    for (const name of Object.values(FileEvents)) {
+      const listener = (payload: AttachmentEventPayload) => void this.audit.record(attachmentEntry(name, payload));
       this.events.on(name, listener);
       this.listeners.push([name, listener]);
     }
@@ -190,5 +196,17 @@ export function authorizationEntry(event: AuthorizationEvent): AuditInput | null
       ability: event.ability,
       ...(event.handler && { handler: event.handler }),
     },
+  };
+}
+
+/** Attachment uploads, rejections, deletions and downloads (ids only, like the events). */
+export function attachmentEntry(name: string, payload: AttachmentEventPayload): AuditInput {
+  return {
+    action: name,
+    outcome: name === FileEvents.attachmentRejected ? 'failure' : 'success',
+    actorId: payload.actorId,
+    resourceType: 'attachment',
+    resourceId: payload.attachmentId,
+    caseRef: payload.ref,
   };
 }
