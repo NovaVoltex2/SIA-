@@ -13,6 +13,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { FilesModule } from './files/files.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InsightsModule } from './insights/insights.module.js';
+import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { LlmModule } from './llm/llm.module.js';
 import { NetworkModule } from './network/network.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -62,6 +63,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
     NotificationsModule,
     WhatsAppModule,
     LlmModule,
+    KnowledgeModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.
