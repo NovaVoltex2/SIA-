@@ -51,6 +51,7 @@ import { TriageService } from './triage.service.js';
     ResponsePolicy,
   ],
   // The assistant (Phase 3) creates requests and referrals through these, never the models.
-  exports: [CaseWorkflow, RequestsRepository, ReferralsRepository],
+  // Files reads consents (share_documents) through CaseRecordsRepository.
+  exports: [CaseWorkflow, RequestsRepository, ReferralsRepository, CaseRecordsRepository],
 })
 export class ResponseModule {}
