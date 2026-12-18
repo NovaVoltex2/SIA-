@@ -10,6 +10,8 @@ import { DistributedLocksModule } from './common/locks/distributed-locks.module.
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { FilesModule } from './files/files.module.js';
+import { FollowUpsJob } from './follow-ups/follow-ups.job.js';
+import { FollowUpsModule } from './follow-ups/follow-ups.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { LlmModule } from './llm/llm.module.js';
 import { AgentModule } from './agent/agent.module.js';
@@ -22,8 +24,8 @@ import { WhatsAppWorkerModule } from './whatsapp/whatsapp.module.js';
 
 /** Jobs that only the worker runs (scheduled, on one instance). */
 @Module({
-  imports: [NotificationsModule],
-  providers: [NotificationsSweeper],
+  imports: [NotificationsModule, FollowUpsModule],
+  providers: [NotificationsSweeper, FollowUpsJob],
 })
 class WorkerJobsModule {}
 
@@ -61,6 +63,8 @@ class WorkerJobsModule {}
     KnowledgeModule,
     // The assistant answers WhatsApp messages (whatsapp.inbound jobs run here).
     AgentModule,
+    // Follow-ups: the listeners (the assistant moves cases here too) and the executor job.
+    FollowUpsModule,
     WorkerJobsModule,
   ],
 })

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConversationsModule } from '../conversations/conversations.module.js';
+import { FollowUpsModule } from '../follow-ups/follow-ups.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { NetworkModule } from '../network/network.module.js';
 import { ResponseModule } from '../response/response.module.js';
@@ -17,7 +18,7 @@ import { ChatController } from './chat.controller.js';
  * Also answers WhatsApp (in the worker, where `whatsapp.inbound` jobs run).
  */
 @Module({
-  imports: [ConversationsModule, KnowledgeModule, NetworkModule, ResponseModule, UsersModule],
+  imports: [ConversationsModule, FollowUpsModule, KnowledgeModule, NetworkModule, ResponseModule, UsersModule],
   controllers: [ChatController, AssistantApprovalsController],
   providers: [
     agentCheckpointerProvider,

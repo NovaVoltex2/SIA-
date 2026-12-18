@@ -25,6 +25,9 @@ function fakeTools(over: Partial<Classification> = {}, crisis = false) {
       calls.push(`create:${input.providerId}`);
       return { ref: 'SIA-2026-000003', requestId: 'r1', referralId: 'f1', providerName: 'Housing Office' };
     },
+    scheduleFollowUp: async (_turn, request) => {
+      calls.push(`follow_up:${request.ref}`);
+    },
     shareRequest: async (_turn, _request, scopes, summary) => {
       calls.push(`share:${scopes.join('+')}${summary ? `:${summary}` : ''}`);
     },
@@ -82,7 +85,7 @@ describe('agent graph routing', () => {
     });
     expect(done.reply).toMatchObject({ kind: 'request_shared', requestRef: 'SIA-2026-000003' });
     expect(done.waiting).toBeNull();
-    expect(calls).toEqual(['create:p1', 'share:share_summary+share_contact']);
+    expect(calls).toEqual(['create:p1', 'follow_up:SIA-2026-000003', 'share:share_summary+share_contact']);
   });
 
   it('creates nothing when consent is declined, or names a provider that was not offered', async () => {
@@ -109,11 +112,11 @@ describe('agent graph routing', () => {
     const created = await runAgent(graph, id, { resume: { decision: 'accept', providerId: 'p2' } });
     expect(created.reply).toMatchObject({ kind: 'request_created', waitingFor: 'staff_approval' });
     expect(created.waiting).toMatchObject({ type: 'staff_approval', ref: 'SIA-2026-000003' });
-    expect(calls).toEqual(['create:p2']);
+    expect(calls).toEqual(['create:p2', 'follow_up:SIA-2026-000003']);
 
     const approved = await runAgent(graph, id, { resume: { decision: 'approve', staffId: 'o1', summary: 'Edited' } });
     expect(approved.reply).toMatchObject({ kind: 'request_shared' });
-    expect(calls).toEqual(['create:p2', 'share:share_summary:Edited']);
+    expect(calls).toEqual(['create:p2', 'follow_up:SIA-2026-000003', 'share:share_summary:Edited']);
   });
 
   it('cancels the referral when staff reject the summary', async () => {
@@ -124,6 +127,6 @@ describe('agent graph routing', () => {
     await runAgent(graph, id, { resume: { decision: 'accept', providerId: 'p1' } });
     const rejected = await runAgent(graph, id, { resume: { decision: 'reject', staffId: 'o1' } });
     expect(rejected.reply).toMatchObject({ kind: 'request_not_shared' });
-    expect(calls).toEqual(['create:p1', 'cancel:o1']);
+    expect(calls).toEqual(['create:p1', 'follow_up:SIA-2026-000003', 'cancel:o1']);
   });
 });

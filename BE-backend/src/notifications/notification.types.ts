@@ -39,6 +39,15 @@ export const TEMPLATE_KEYS = [
   'request.resolved', // student
   'request.escalated', // rights officers: an emergency
   'message.new', // the other side of a referral thread
+  // Follow-ups (src/follow-ups), sent by the worker when they fall due.
+  'follow_up.consent_reminder', // student: consent still needed
+  'follow_up.info_reminder', // student: the provider still waits for information
+  'follow_up.provider_reminder', // provider staff: a referral not yet accepted
+  'follow_up.referral_sla', // rights officers and admins: a referral not accepted in time
+  'follow_up.stale_case', // provider staff: a case in progress with no update
+  'follow_up.resolved_check_in', // student: is the issue solved?
+  'follow_up.check_in', // student: a check-in (staff or assistant)
+  'follow_up.provider_check_in', // provider staff: a check-in set by staff
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 

@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { ProviderSuggestion } from '../conversations/conversation.types.js';
 import { ConversationEvents, type ConversationEventPayload } from '../conversations/conversation.types.js';
 import { ConversationsRepository } from '../conversations/conversations.repository.js';
+import { FollowUpsService } from '../follow-ups/follow-ups.service.js';
 import { NO_ANSWER, RetrievalService } from '../knowledge/retrieval.service.js';
 import type { LlmCallOptions } from '../llm/llm.service.js';
 import { LlmService } from '../llm/llm.service.js';
@@ -54,6 +55,7 @@ export class AgentToolsService implements AgentTools {
     private readonly workflow: CaseWorkflow,
     private readonly conversations: ConversationsRepository,
     private readonly events: EventEmitter2,
+    private readonly followUps: FollowUpsService,
   ) {}
 
   /** Starts collecting a run's model calls under its token budget. */
@@ -205,6 +207,11 @@ export class AgentToolsService implements AgentTools {
       ref: request.ref,
     } satisfies ConversationEventPayload);
     return { ref: request.ref, requestId: request.id, referralId: referral.id, providerName: provider.name };
+  }
+
+  async scheduleFollowUp(_turn: TurnContext, created: CreatedRequest) {
+    // FollowUpsService logs and swallows its own errors: a check-in never fails the turn.
+    await this.followUps.scheduleAgentCheckIn(created.requestId);
   }
 
   async shareRequest(turn: TurnContext, created: CreatedRequest, scopes: ConsentScope[], summary?: string) {

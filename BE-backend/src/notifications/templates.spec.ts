@@ -57,6 +57,23 @@ describe('notification templates', () => {
     expect(email.html.value).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 
+  it('have follow-up texts in both languages that name the ref and nothing else about the case', () => {
+    const followUpKeys = TEMPLATE_KEYS.filter((key) => key.startsWith('follow_up.'));
+    expect(followUpKeys).toHaveLength(8);
+    for (const key of followUpKeys) {
+      const en = render(key, 'en', { ref: REF });
+      const fr = render(key, 'fr', { ref: REF });
+      expect(en.body).toContain(REF);
+      expect(fr.body).toContain(REF);
+      expect(fr.body).not.toBe(en.body);
+      // Only the ref is filled in; the rest is fixed text.
+      expect(TEMPLATES[key].en.body.replace('{ref}', REF)).toBe(en.body);
+    }
+    expect(render('follow_up.resolved_check_in', 'en', { ref: REF }).title).toBe('Is your issue solved?');
+    expect(render('follow_up.resolved_check_in', 'fr', { ref: REF }).title).toBe('Votre problème est-il réglé ?');
+    expect(renderSms('follow_up.referral_sla', 'fr', { ref: REF })).toContain(REF);
+  });
+
   it('keep SMS short', () => {
     for (const key of TEMPLATE_KEYS) {
       expect(renderSms(key, 'en', { ref: REF }).length).toBeLessThanOrEqual(160);
