@@ -45,6 +45,26 @@ export class ConversationsRepository implements OnModuleInit {
     return this.toConversation(doc.toObject() as ConversationRow);
   }
 
+  /** The student's conversation on a single-thread channel (WhatsApp), created on first use. */
+  async findOrCreateForChannel(studentId: string, channel: Exclude<ConversationChannel, 'web'>): Promise<Conversation> {
+    const now = new Date();
+    try {
+      const row = await this.conversations
+        .findOneAndUpdate(
+          { studentId, channel },
+          { $setOnInsert: { studentId, channel, status: 'open', agentThreadId: randomUUID(), pendingApprovals: [], lastMessageAt: now } },
+          { upsert: true, returnDocument: 'after' },
+        )
+        .lean<ConversationRow>();
+      return this.toConversation(row!);
+    } catch (error) {
+      // Two first messages at once: the other one created it.
+      if ((error as { code?: number }).code !== 11000) throw error;
+      const row = await this.conversations.findOne({ studentId, channel }).lean<ConversationRow>();
+      return this.toConversation(row!);
+    }
+  }
+
   async findById(id: string): Promise<Conversation | null> {
     if (!isValidObjectId(id)) return null;
     const row = await this.conversations.findById(id).lean<ConversationRow>();

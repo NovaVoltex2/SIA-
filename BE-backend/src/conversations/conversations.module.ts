@@ -6,6 +6,7 @@ import {
   ConversationMessageSchema,
   ConversationSchema,
 } from './conversation.schema.js';
+import { ConversationsPolicy } from './conversations.policy.js';
 import { ConversationsRepository } from './conversations.repository.js';
 import { ConversationsService } from './conversations.service.js';
 
@@ -17,7 +18,7 @@ import { ConversationsService } from './conversations.service.js';
       { name: ConversationMessageEntity.name, schema: ConversationMessageSchema },
     ]),
   ],
-  providers: [ConversationsRepository, ConversationsService],
+  providers: [ConversationsRepository, ConversationsService, ConversationsPolicy],
   exports: [ConversationsRepository, ConversationsService],
 })
 export class ConversationsModule {}

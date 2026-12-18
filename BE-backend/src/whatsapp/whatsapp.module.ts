@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from '../users/users.module.js';
-import { AcknowledgeInboundMessageHandler, InboundMessageHandler } from './inbound-message.handler.js';
+import {
+  AcknowledgeInboundMessageHandler,
+  DelegatingInboundMessageHandler,
+  InboundMessageHandler,
+} from './inbound-message.handler.js';
 import { LinkCodesRepository } from './link-codes.repository.js';
 import { WhatsAppChannel } from './whatsapp.channel.js';
 import { MyWhatsAppController, WhatsAppWebhookController } from './whatsapp.controller.js';
@@ -45,8 +49,10 @@ import { WuzapiSignatureGuard } from './wuzapi/wuzapi-signature.guard.js';
   ],
   providers: [
     { provide: WhatsAppChannel, useClass: WuzapiWhatsAppChannel },
-    // The AI agent replaces this binding (plan §5.2).
-    { provide: InboundMessageHandler, useClass: AcknowledgeInboundMessageHandler },
+    // The AI agent answers when AgentModule is loaded (it provides INBOUND_MESSAGE_AGENT);
+    // otherwise the fixed acknowledgement does.
+    AcknowledgeInboundMessageHandler,
+    { provide: InboundMessageHandler, useClass: DelegatingInboundMessageHandler },
     WhatsAppMessagesRepository,
     LinkCodesRepository,
     WhatsAppLinkService,

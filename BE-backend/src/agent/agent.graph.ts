@@ -45,6 +45,8 @@ export interface TurnContext {
   language: ChatLanguage;
   /** The student's institution, to search its knowledge (and the shared documents). */
   institution?: string;
+  /** Where the student is talking (recorded with their consent). Default: web. */
+  channel?: 'web' | 'whatsapp';
 }
 
 export interface Classification {

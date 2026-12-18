@@ -68,7 +68,11 @@ export class AgentService {
    */
   async startTurn(user: User, conversationId: string, content: string): Promise<StartedTurn> {
     const owned = await this.conversationsService.own(user, conversationId);
-    const conversation = await this.claim(owned.id);
+    return this.beginTurn(user, owned, content);
+  }
+
+  private async beginTurn(user: User, owned: Conversation, content: string, attempts = 1): Promise<StartedTurn> {
+    const conversation = await this.claim(owned.id, attempts);
     try {
       const redaction = redactPii(content, { knownNames: knownNames(user) });
       const studentMessage = await this.conversations.addMessage({
@@ -85,6 +89,7 @@ export class AgentService {
         text: redaction.text,
         language: detectLanguage(content),
         ...(user.student?.institution && { institution: user.student.institution }),
+        channel: conversation.channel,
       };
       return { conversation, user, studentMessage, turn };
     } catch (error) {
@@ -134,9 +139,44 @@ export class AgentService {
 
   /** The student's answer to the offer to share a request (resumes the paused graph). */
   async consent(user: User, conversationId: string, input: ConversationConsentInput) {
-    const owned = await this.conversationsService.own(user, conversationId);
+    return this.consentOn(await this.conversationsService.own(user, conversationId), input);
+  }
+
+  /**
+   * A message on a single-thread channel (WhatsApp) from a student: one conversation per
+   * student, consent answered by text (YES / OUI [number], NO / NON). Returns the texts to send.
+   */
+  async channelMessage(user: User, channel: 'whatsapp', content: string): Promise<string[]> {
+    const conversation = await this.conversations.findOrCreateForChannel(user.id, channel);
+    const pending = conversation.pendingConsent;
+    const answer = pending ? parseConsentReply(content, pending.providers.length) : null;
+    if (pending && answer) {
+      const language = answer.language;
+      if (answer.decision === 'accept' && answer.choice === null) {
+        return [consentHelp(pending.providers.map((provider) => provider.name), language)];
+      }
+      const result = await this.consentOn(
+        conversation,
+        answer.decision === 'accept'
+          ? { decision: 'accept', providerId: pending.providers[answer.choice! - 1].id, scopes: ['share_summary'] }
+          : { decision: 'decline' },
+        APPROVAL_LOCK_ATTEMPTS,
+      );
+      return result.messages.filter((message) => message.role === 'assistant').map((message) => toChannelText(message, language));
+    }
+
+    const started = await this.beginTurn(user, conversation, content, APPROVAL_LOCK_ATTEMPTS);
+    let final: ReturnType<typeof messageView> | null = null;
+    for await (const event of this.streamTurn(started)) {
+      if (event.event === 'done') final = event.data.message;
+      if (event.event === 'error') final = event.data.message;
+    }
+    return final ? [toChannelText(final, started.turn.language)] : [];
+  }
+
+  private async consentOn(owned: Conversation, input: ConversationConsentInput, attempts = 1) {
     if (!owned.pendingConsent) throw new ConflictException('The assistant is not waiting for your consent');
-    const conversation = await this.claim(owned.id);
+    const conversation = await this.claim(owned.id, attempts);
     try {
       const pending = conversation.pendingConsent;
       if (!pending) throw new ConflictException('The assistant is not waiting for your consent');
@@ -324,6 +364,50 @@ export class AgentService {
     const last = recent.reverse().find((message) => message.role === 'student' && message.kind === 'text');
     return last ? detectLanguage(last.content) : 'en';
   }
+}
+
+/** A text reply to the offer to share: YES / OUI (with the service's number when several), NO / NON. */
+export function parseConsentReply(
+  text: string,
+  providerCount: number,
+): { decision: 'accept' | 'decline'; choice: number | null; language: ChatLanguage } | null {
+  const match = /^\s*(yes|y|oui|o|no|n|non)\b[\s.,:!-]*(\d+)?\s*[.!]?\s*$/i.exec(text);
+  if (!match) return null;
+  const word = match[1].toLowerCase();
+  const language: ChatLanguage = word === 'oui' || word === 'o' || word === 'non' ? 'fr' : 'en';
+  if (['no', 'n', 'non'].includes(word)) return { decision: 'decline', choice: null, language };
+  const number = match[2] ? Number(match[2]) : providerCount === 1 ? 1 : null;
+  return { decision: 'accept', choice: number && number >= 1 && number <= providerCount ? number : null, language };
+}
+
+function consentHelp(names: string[], language: ChatLanguage): string {
+  const list = names.map((name, i) => `${i + 1}. ${name}`).join('\n');
+  return language === 'fr'
+    ? `Répondez OUI suivi du numéro du service (par exemple OUI 1), ou NON :\n${list}`
+    : `Reply YES followed by the service's number (for example YES 1), or NO:\n${list}`;
+}
+
+/** An assistant message as WhatsApp text: sources listed, and how to answer a consent offer. */
+function toChannelText(message: ReturnType<typeof messageView>, language: ChatLanguage): string {
+  const parts = [message.content];
+  if (message.citations.length) {
+    parts.push(
+      `Sources:\n${message.citations
+        .map((citation) => `[${citation.n}] ${citation.title}${citation.page ? ` (p. ${citation.page})` : ''}`)
+        .join('\n')}`,
+    );
+  }
+  if (message.kind === 'consent_request' && message.providers?.length) {
+    parts.push(
+      message.providers.length === 1
+        ? language === 'fr'
+          ? 'Répondez OUI pour partager (le résumé seulement, sans vos coordonnées), ou NON.'
+          : 'Reply YES to share (the summary only, not your contact details), or NO.'
+        : consentHelp(message.providers.map((provider) => provider.name), language) +
+            (language === 'fr' ? '\n(Le résumé seulement, sans vos coordonnées.)' : '\n(The summary only, not your contact details.)'),
+    );
+  }
+  return parts.join('\n\n');
 }
 
 function knownNames(user: User): string[] {

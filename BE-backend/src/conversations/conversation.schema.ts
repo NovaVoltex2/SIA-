@@ -56,6 +56,8 @@ export class ConversationEntity {
 export const ConversationSchema = SchemaFactory.createForClass(ConversationEntity);
 ConversationSchema.index({ studentId: 1, lastMessageAt: -1, _id: -1 });
 ConversationSchema.index({ 'pendingApprovals.ref': 1 });
+// One WhatsApp conversation per student (the chat on their phone is a single thread).
+ConversationSchema.index({ studentId: 1, channel: 1 }, { unique: true, partialFilterExpression: { channel: 'whatsapp' } });
 
 @Schema({ collection: 'conversation_messages', timestamps: { createdAt: true, updatedAt: false } })
 export class ConversationMessageEntity {

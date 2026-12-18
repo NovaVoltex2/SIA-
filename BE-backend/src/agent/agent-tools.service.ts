@@ -212,7 +212,7 @@ export class AgentToolsService implements AgentTools {
     const referral = await this.referrals.findById(created.referralId);
     if (!request || !referral) throw new Error(`Request ${created.ref} or its referral is gone`);
     if (summary) request = (await this.requests.setSummary(request.id, summary)) ?? request;
-    await this.workflow.grantConsent(request, referral, scopes, 'web');
+    await this.workflow.grantConsent(request, referral, scopes, turn.channel ?? 'web');
   }
 
   async cancelReferral(_turn: TurnContext, created: CreatedRequest, actorId: string) {
