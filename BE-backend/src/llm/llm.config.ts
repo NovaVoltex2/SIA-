@@ -12,7 +12,12 @@ export interface LlmSettings {
   maxOutputTokens: number;
   maxInputTokens: number;
   turnTokenBudget: number;
+  /** Retrieval relevance threshold (RAG_MIN_SCORE, or the provider's default). */
+  ragMinScore: number;
 }
+
+/** Default relevance thresholds per embedding provider (the fake's scores run lower). */
+export const DEFAULT_RAG_MIN_SCORE: Record<LlmProvider, number> = { gemini: 0.7, fake: 0.6 };
 
 type LlmEnv = Pick<
   Env,
@@ -26,6 +31,7 @@ type LlmEnv = Pick<
   | 'LLM_MAX_OUTPUT_TOKENS'
   | 'LLM_MAX_INPUT_TOKENS'
   | 'LLM_TURN_TOKEN_BUDGET'
+  | 'RAG_MIN_SCORE'
 >;
 
 /**
@@ -52,6 +58,7 @@ export function resolveLlmSettings(env: LlmEnv): LlmSettings {
     maxOutputTokens: env.LLM_MAX_OUTPUT_TOKENS,
     maxInputTokens: env.LLM_MAX_INPUT_TOKENS,
     turnTokenBudget: env.LLM_TURN_TOKEN_BUDGET,
+    ragMinScore: env.RAG_MIN_SCORE ?? DEFAULT_RAG_MIN_SCORE[provider],
   };
 }
 
@@ -68,5 +75,6 @@ export function llmSettingsFrom(config: ConfigService<Env, true>): LlmSettings {
     LLM_MAX_OUTPUT_TOKENS: get('LLM_MAX_OUTPUT_TOKENS'),
     LLM_MAX_INPUT_TOKENS: get('LLM_MAX_INPUT_TOKENS'),
     LLM_TURN_TOKEN_BUDGET: get('LLM_TURN_TOKEN_BUDGET'),
+    RAG_MIN_SCORE: get('RAG_MIN_SCORE'),
   });
 }

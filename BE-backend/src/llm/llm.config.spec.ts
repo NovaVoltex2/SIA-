@@ -11,6 +11,7 @@ const env = {
   LLM_MAX_OUTPUT_TOKENS: 1024,
   LLM_MAX_INPUT_TOKENS: 6000,
   LLM_TURN_TOKEN_BUDGET: 20_000,
+  RAG_MIN_SCORE: undefined,
 };
 
 describe('resolveLlmSettings', () => {
@@ -27,6 +28,12 @@ describe('resolveLlmSettings', () => {
       chatModel: 'gemini-2.5-flash',
       embeddingModel: 'gemini-embedding-001',
     });
+  });
+
+  it('defaults the relevance threshold per provider unless RAG_MIN_SCORE is set', () => {
+    expect(resolveLlmSettings(env).ragMinScore).toBe(0.6);
+    expect(resolveLlmSettings({ ...env, LLM_PROVIDER: 'gemini', GEMINI_API_KEY: 'k' }).ragMinScore).toBe(0.7);
+    expect(resolveLlmSettings({ ...env, RAG_MIN_SCORE: 0.42 }).ragMinScore).toBe(0.42);
   });
 
   it('refuses Gemini without a key', () => {

@@ -14,6 +14,7 @@ const settings: LlmSettings = {
   maxOutputTokens: 100,
   maxInputTokens: 500,
   turnTokenBudget: 10_000,
+  ragMinScore: 0.6,
 };
 
 class SpyChat extends FakeChatModel {

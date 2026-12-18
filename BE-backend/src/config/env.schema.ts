@@ -145,9 +145,10 @@ export const envSchema = z.object({
   LLM_TURN_TOKEN_BUDGET: z.coerce.number().int().min(512).max(1_000_000).default(20_000),
   /**
    * Minimum Atlas vectorSearchScore (cosine mapped to 0..1) for a chunk to count as relevant.
-   * Below it the assistant says it doesn't know. Tune with `pnpm run eval:rag`.
+   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini, 0.6 for the fake
+   * embeddings (llm.config.ts). Tune with `pnpm run eval:rag` on the real evaluation set.
    */
-  RAG_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.7),
+  RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),
 
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),

@@ -1,0 +1,52 @@
+{
+  "name": "synthetic-smoke",
+  "description": "A handful of synthetic question/answer pairs over synthetic documents, to check the harness and catch regressions. Not a measure of real quality: the real evaluation set (~50 pairs over the institution's verified documents) is still to be written by the team.",
+  "institution": "eval",
+  "documents": [
+    {
+      "key": "fees",
+      "title": "Tuition Fees Payment Guide",
+      "language": "en",
+      "pages": [
+        ["Tuition fees are paid at the bursary or through the approved bank account.", "The first instalment of tuition fees must be paid before 30 October.", "Students keep the bank receipt and show it at the faculty registry."],
+        ["Late payment of tuition fees incurs a penalty of 10000 FCFA.", "Students in financial hardship may apply for a fee waiver at the Dean of Students office.", "A fee waiver application needs a letter and proof of hardship."]
+      ]
+    },
+    {
+      "key": "counselling",
+      "title": "Counselling Unit Leaflet",
+      "language": "en",
+      "lines": [
+        "# Counselling sessions",
+        "The counselling unit offers free and confidential counselling sessions to every registered student.",
+        "Counselling sessions help with stress, anxiety, grief and exam pressure.",
+        "# Booking an appointment",
+        "Students book a counselling appointment at the counselling unit in block C, Monday to Friday from 8 am to 4 pm."
+      ]
+    },
+    {
+      "key": "hostel",
+      "title": "Hostel Rules and Accommodation",
+      "language": "en",
+      "lines": [
+        "# Hostel accommodation",
+        "Hostel rooms are allocated by the housing office at the start of each academic year.",
+        "Hostel fees are paid each semester at the housing office.",
+        "# Visitors",
+        "Visitors must leave the hostel by 10 pm and sign the visitors book at the gate."
+      ]
+    }
+  ],
+  "pairs": [
+    { "question": "Where do I pay my tuition fees?", "expectedDocument": "fees", "expectedAnswerContains": ["bursary"] },
+    { "question": "What is the deadline for the first instalment of tuition fees?", "expectedDocument": "fees", "expectedAnswerContains": ["30 October"] },
+    { "question": "What is the penalty for late payment of tuition fees?", "expectedDocument": "fees", "expectedAnswerContains": ["10000 FCFA"] },
+    { "question": "How can I apply for a fee waiver because of financial hardship?", "expectedDocument": "fees", "expectedAnswerContains": ["Dean of Students"] },
+    { "question": "Are counselling sessions free?", "expectedDocument": "counselling", "expectedAnswerContains": ["free"] },
+    { "question": "How do I book a counselling appointment?", "expectedDocument": "counselling", "expectedAnswerContains": ["block C"] },
+    { "question": "Who allocates hostel rooms?", "expectedDocument": "hostel", "expectedAnswerContains": ["housing office"] },
+    { "question": "Until what time can visitors stay in the hostel?", "expectedDocument": "hostel", "expectedAnswerContains": ["10 pm"] },
+    { "question": "Which rocket engines burn liquid hydrogen?", "expectedDocument": null },
+    { "question": "Who won the football world cup in 1998?", "expectedDocument": null }
+  ]
+}

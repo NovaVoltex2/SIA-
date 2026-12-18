@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Env } from '../config/env.schema.js';
 import { GUARDRAILS } from '../llm/guardrails.js';
+import type { LlmSettings } from '../llm/llm.config.js';
 import { LlmService, type LlmCallOptions } from '../llm/llm.service.js';
+import { LLM_SETTINGS } from '../llm/llm.tokens.js';
 import type { ChatRequest } from '../llm/llm.types.js';
 import { KnowledgeChunksRepository, type ChunkHit } from './knowledge-chunks.repository.js';
 import type { KnowledgeSearchInput } from './knowledge.schemas.js';
@@ -47,7 +47,7 @@ const DEFAULT_K = 5;
 
 /**
  * Retrieval over published knowledge chunks (Atlas `$vectorSearch`) and answers grounded in
- * them. Hits under RAG_MIN_SCORE don't count: with none left, the answer is NO_ANSWER and no
+ * them. Hits under the threshold (RAG_MIN_SCORE, or the provider's default) don't count: with none left, the answer is NO_ANSWER and no
  * model is asked.
  */
 @Injectable()
@@ -57,9 +57,9 @@ export class RetrievalService {
   constructor(
     private readonly chunks: KnowledgeChunksRepository,
     private readonly llm: LlmService,
-    @Inject(ConfigService) config: ConfigService<Env, true>,
+    @Inject(LLM_SETTINGS) settings: Pick<LlmSettings, 'ragMinScore'>,
   ) {
-    this.minScore = config.get('RAG_MIN_SCORE', { infer: true });
+    this.minScore = settings.ragMinScore;
   }
 
   get threshold() {

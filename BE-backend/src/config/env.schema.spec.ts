@@ -137,8 +137,9 @@ describe('envSchema', () => {
       LLM_TIMEOUT_MS: 20_000,
       LLM_MAX_OUTPUT_TOKENS: 1024,
       LLM_TURN_TOKEN_BUDGET: 20_000,
-      RAG_MIN_SCORE: 0.7,
     });
+    expect(envSchema.parse(base).RAG_MIN_SCORE).toBeUndefined();
+    expect(envSchema.parse({ ...base, RAG_MIN_SCORE: '0.65' }).RAG_MIN_SCORE).toBe(0.65);
     expect(envSchema.parse(base).LLM_PROVIDER).toBeUndefined();
     expect(envSchema.parse(base).GEMINI_API_KEY).toBeUndefined();
     // `KEY=` in a .env file is unset, not an empty key.

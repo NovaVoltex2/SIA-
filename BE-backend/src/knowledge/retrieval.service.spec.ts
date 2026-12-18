@@ -1,4 +1,3 @@
-import { ConfigService } from '@nestjs/config';
 import type { LlmService } from '../llm/llm.service.js';
 import type { ChunkHit, KnowledgeChunksRepository } from './knowledge-chunks.repository.js';
 import { NO_ANSWER, RetrievalService } from './retrieval.service.js';
@@ -22,8 +21,7 @@ function service(hits: ChunkHit[], reply = 'Answer [1]') {
   const complete = vi.fn().mockResolvedValue(reply);
   const chunks = { search } as unknown as KnowledgeChunksRepository;
   const llm = { embedQuery: vi.fn().mockResolvedValue([1, 0]), complete, embeddingModel: { model: 'm' } } as unknown as LlmService;
-  const config = new ConfigService({ RAG_MIN_SCORE: 0.7 });
-  return { retrieval: new RetrievalService(chunks, llm, config as never), search, complete };
+  return { retrieval: new RetrievalService(chunks, llm, { ragMinScore: 0.7 }), search, complete };
 }
 
 describe('RetrievalService', () => {
