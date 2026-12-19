@@ -66,6 +66,8 @@ E2e tests build the app with `createTestApp()` from `test/support/test-app.ts`: 
 
 Authorization matrix: `test/authz-matrix.e2e-spec.ts` reads every route from the running app's router and calls each one as anonymous, student, another student, provider staff, another provider's staff, rights officer (no provider), admin and super admin, checking the outcome (`pass`, 401, 403, or 404 when the record isn't theirs) against `test/authz-matrix.table.ts`. **A new route needs a row in that table** (the suite fails with "Routes missing from the authorization matrix" otherwise, and on rows for routes that are gone). Bodies are `[]` by default, so 400 means past authorization; give a row a valid `body` to see ownership 404s on routes with a body, and `fresh` when a passing call changes or removes its record (archive, delete, revoke, accept). `AUTHZ_MATRIX_LOG=<file>` writes every status it saw.
 
+Load tests: k6 scripts in `load/` (`load/README.md`), data from `pnpm run load:seed` (synthetic, idempotent, refused in production; writes the gitignored `load/.fixtures.json`). Raise `THROTTLE_LIMIT` on the API under test (one generator IP and one officer account pass the default 100/min within seconds). Targets: p95 < 500 ms and < 1 % errors on non-AI routes; the chat turn on the fake model is reported, not gated.
+
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
 ## Production data: NestJS Observe
