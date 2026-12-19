@@ -45,7 +45,7 @@ export interface TurnContext {
   text: string;
   /**
    * Earlier messages of the conversation, redacted like `text` (src/agent/history.ts), for the
-   * safety and classify steps. Picked from the stored conversation when the turn starts.
+   * safety, classify and summary steps. Picked from the stored conversation when the turn starts.
    */
   history?: ChatTurn[];
   language: ChatLanguage;

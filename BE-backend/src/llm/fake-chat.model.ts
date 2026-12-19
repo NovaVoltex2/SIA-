@@ -49,7 +49,7 @@ export class FakeChatModel extends ChatModel {
         raw = fakeClassify(request.input, request.context ?? '', request.history ?? []);
         break;
       case 'summary':
-        raw = fakeSummary(request.input);
+        raw = fakeSummary(request.input, request.history ?? []);
         break;
       default:
         throw new Error(`The fake model has no structured output for ${request.task}`);
@@ -194,11 +194,18 @@ function fakeClassify(input: string, context: string, history: ChatTurn[]): Clas
   return { category, urgency, intent };
 }
 
-function fakeSummary(input: string): SummaryOutput {
-  const flat = input.replace(/\s+/g, ' ').trim();
+/**
+ * Title from the latest message; the summary quotes the student's earlier messages (oldest
+ * first, assistant turns left out) and then the latest one, so facts given before a follow-up
+ * reach the provider.
+ */
+function fakeSummary(input: string, history: ChatTurn[]): SummaryOutput {
+  const flatten = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const flat = flatten(input);
   const first = sentences(flat)[0] ?? flat;
   const title = first.length > 80 ? `${first.slice(0, 77).trimEnd()}...` : first;
-  const body = flat.length > 600 ? `${flat.slice(0, 597).trimEnd()}...` : flat;
+  const words = [...studentTurns(history).reverse().map(flatten), flat].filter(Boolean).join(' ');
+  const body = words.length > 600 ? `${words.slice(0, 597).trimEnd()}...` : words;
   return { title: title || 'Request for help', summary: `The student asks for help. In their words: ${body}` };
 }
 

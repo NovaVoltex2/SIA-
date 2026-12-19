@@ -127,6 +127,19 @@ describe('FakeChatModel', () => {
       expect((await safety('Where is the library?', history)).crisis).toBe(false);
     });
 
+    it('drafts the summary from the student\'s earlier messages too, not the assistant\'s', async () => {
+      const history: ChatTurn[] = [
+        { role: 'student', content: 'My landlord kept my deposit of 50000 FCFA.' },
+        { role: 'assistant', content: 'Which service should I contact?' },
+      ];
+      const { value } = await model.generateStructured(
+        request({ task: 'summary', input: 'It is about my landlord.', history }),
+        summaryOutputSchema,
+      );
+      expect(value.title).toBe('It is about my landlord.');
+      expect(value.summary).toBe('The student asks for help. In their words: My landlord kept my deposit of 50000 FCFA. It is about my landlord.');
+    });
+
     it('finds French messages\' categories', async () => {
       expect((await classify('Quand est la date limite pour les bourses ?')).category).toBe('financial');
       expect((await classify('Mon propriétaire veut m\'expulser.')).category).toBe('housing');

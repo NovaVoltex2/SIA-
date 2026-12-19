@@ -263,6 +263,22 @@ describe('Assistant chat (e2e)', () => {
       .join('\n');
     expect(decoded).toContain('I need help please, write to me at');
     expect(decoded).not.toContain('follow.up@example.cm');
+
+    // Consent files the request; its summary covers both turns, redacted.
+    const chosen = second.message.providers.find((provider: { name: string }) => provider.name === 'Chat Test Housing Office');
+    const res = await t.http
+      .post(`/api/v1/conversations/${id}/consent`)
+      .set(student.auth)
+      .send({ decision: 'accept', providerId: chosen.id, scopes: ['share_summary'] })
+      .expect(200);
+    const shared = res.body.messages[1];
+    expect(shared).toMatchObject({ kind: 'request_shared' });
+    const request = (await t.app.get(RequestsRepository).findByRef(shared.requestRef))!;
+    expect(request.summary).toContain('I need help please, write to me at [EMAIL].');
+    expect(request.summary).toContain('It is about my landlord deposit.');
+    expect(request.summary).not.toContain('follow.up@example.cm');
+    // The description stays the student's own latest message (encrypted at rest).
+    expect(request.description).toBe('It is about my landlord deposit.');
   });
 
   it('holds a sensitive request for staff approval of the summary before sharing it', async () => {

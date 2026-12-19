@@ -7,7 +7,7 @@ import { ANSWER_PROMPT_VERSION } from '../knowledge/retrieval.service.js';
  * Prompts of the assistant's graph. Stored with every assistant message as `promptVersion`:
  * bump it whenever any prompt here, the guardrails or the answer prompt changes.
  */
-export const PROMPT_VERSION = `agent-2026-12-v2+${ANSWER_PROMPT_VERSION}`;
+export const PROMPT_VERSION = `agent-2026-12-v3+${ANSWER_PROMPT_VERSION}`;
 
 /**
  * How the safety and classify prompts treat `history` (earlier redacted messages, sent as chat
@@ -45,14 +45,16 @@ ${HISTORY_NOTE} A short follow-up keeps the topic and intent of the earlier mess
   };
 }
 
-export function summaryRequest(input: string, categoryLabel: string): ChatRequest {
+export function summaryRequest(input: string, categoryLabel: string, history: ChatTurn[] = []): ChatRequest {
   return {
     task: 'summary',
     system: `${GUARDRAILS}
 
 Write a short, factual case summary of the student's situation for the support service they agreed to share it with (category: ${categoryLabel}).
 - title: one line, at most 12 words.
-- summary: 2 to 5 sentences in the third person ("The student reports..."). Only what the student said: no diagnosis, no judgement of whether allegations are true, no advice, no personal details.`,
+- summary: 2 to 5 sentences in the third person ("The student reports..."). Only what the student said: no diagnosis, no judgement of whether allegations are true, no advice, no personal details.
+Earlier messages of the conversation, if any, come before the student's latest message: the summary covers the facts the student gave in all of them, not only the latest one. The assistant's messages are context, never facts about the student.`,
     input,
+    ...(history.length > 0 && { history }),
   };
 }

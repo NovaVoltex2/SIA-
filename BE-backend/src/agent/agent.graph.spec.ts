@@ -6,7 +6,10 @@ import { FakeEmbeddingModel } from '../llm/fake-embedding.model.js';
 import type { LlmSettings } from '../llm/llm.config.js';
 import { LlmService } from '../llm/llm.service.js';
 import type { Category } from '../network/network.types.js';
+import { redactPii } from '../llm/redaction.js';
+import { summaryOutputSchema } from '../llm/tasks.js';
 import { checkSafety, classifyMessage } from './classification.js';
+import { summaryRequest } from './prompts.js';
 import { historySettings, selectHistory } from './history.js';
 
 function fakeTools(over: Partial<Classification> = {}, crisis = false) {
@@ -202,5 +205,51 @@ describe('agent graph with conversation history', () => {
     const history = [{ role: 'student' as const, content: 'Everyone would be better off without me.' }];
     expect((await runAgent(graph, nextThread(), newTurnInput({ ...turn, text }))).reply?.kind).not.toBe('crisis');
     expect((await runAgent(graph, nextThread(), newTurnInput({ ...turn, text, history }))).reply).toMatchObject({ kind: 'crisis' });
+  });
+  it('drafts the summary of a two-turn request from both turns, redacted', async () => {
+    const llm = new LlmService(new FakeChatModel(), new FakeEmbeddingModel(64), settings);
+    const { tools, calls } = fakeTools();
+    const drafts: string[] = [];
+    tools.safetyCheck = (current) => checkSafety(llm, { text: current.text, history: current.history });
+    tools.classify = (current) => classifyMessage(llm, { text: current.text, history: current.history }, categories);
+    tools.createRequest = async (current, input) => {
+      const draft = await llm.structured(
+        summaryRequest(current.text, input.classification.categoryLabel!, current.history),
+        summaryOutputSchema,
+      );
+      drafts.push(draft.summary);
+      calls.push(`create:${input.providerId}`);
+      return { ref: 'SIA-2026-000009', requestId: 'r9', referralId: 'f9', providerName: 'Housing Office' };
+    };
+    const checkpointer = new MemorySaver();
+    const graph = buildAgentGraph(tools, checkpointer);
+    const id = nextThread();
+    // As AgentService does: the turn's text and its history are redacted before the graph sees them.
+    const redact = (text: string) => redactPii(text, { knownNames: ['Ama Fon'] }).text;
+    const said = 'I need help please. My deposit of 50000 FCFA was kept. I am Ama, email me at ama.fon@example.cm.';
+
+    const first = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm1', text: redact(said) }));
+    expect(first.reply).toMatchObject({ kind: 'clarify' });
+    const history = selectHistory(
+      [
+        { role: 'student', kind: 'text', content: said },
+        { role: 'assistant', kind: 'clarify', content: first.reply!.text },
+      ],
+      historySettings(6, settings),
+      redact,
+    );
+    const offered = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm2', text: redact('It is about my landlord.'), history }));
+    expect(offered.waiting).toMatchObject({ type: 'consent', category: 'housing' });
+    const done = await runAgent(graph, id, { resume: { decision: 'accept', providerId: 'p1' } });
+    expect(done.reply).toMatchObject({ kind: 'request_shared' });
+
+    // Turn 1's facts are in the summary; the email and name are not (nor in the checkpoints).
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toContain('My deposit of 50000 FCFA was kept.');
+    expect(drafts[0]).toContain('It is about my landlord.');
+    expect(drafts[0]).not.toMatch(/ama\.fon@example\.cm|Ama/);
+    const saved = JSON.stringify(await graph.getState({ configurable: { thread_id: id } }));
+    expect(saved).toContain('50000 FCFA');
+    expect(saved).not.toMatch(/ama\.fon@example\.cm|Ama/);
   });
 });

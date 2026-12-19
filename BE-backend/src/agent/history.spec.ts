@@ -8,7 +8,7 @@ import { CATEGORY_LINE } from '../llm/tasks.js';
 import type { Category } from '../network/network.types.js';
 import { classifyMessage } from './classification.js';
 import { historySettings, MAX_HISTORY_TURN_TOKENS, selectHistory, type HistoryMessage } from './history.js';
-import { classifyRequest, PROMPT_VERSION, safetyRequest } from './prompts.js';
+import { classifyRequest, PROMPT_VERSION, safetyRequest, summaryRequest } from './prompts.js';
 
 const same = (text: string) => text;
 const student = (content: string): HistoryMessage => ({ role: 'student', kind: 'text', content });
@@ -111,10 +111,15 @@ describe('classifier prompts with history', () => {
     expect(classifyRequest('hi', categories).history).toBeUndefined();
     expect(safetyRequest('tonight', history).history).toEqual(history);
     expect(safetyRequest('hello').history).toBeUndefined();
+    const summary = summaryRequest("They still haven't paid.", 'Fees', history);
+    expect(summary.history).toEqual(history);
+    expect(summary.input).toBe("They still haven't paid.");
+    expect(summary.system).not.toMatch(/scholarship/);
+    expect(summaryRequest('x', 'Fees').history).toBeUndefined();
   });
 
   it('are a new prompt version', () => {
-    expect(PROMPT_VERSION).toMatch(/^agent-2026-12-v2\+/);
+    expect(PROMPT_VERSION).toMatch(/^agent-2026-12-v3\+/);
   });
 
   it('let the earlier turn decide a follow-up (fake model through LlmService)', async () => {

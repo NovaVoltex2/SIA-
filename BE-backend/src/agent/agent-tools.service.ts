@@ -165,7 +165,7 @@ export class AgentToolsService implements AgentTools {
     const { classification } = input;
     const provider = await this.workflow.assertReferable(input.providerId);
     const draft = await this.llm.structured(
-      summaryRequest(turn.text, classification.categoryLabel ?? classification.category!),
+      summaryRequest(turn.text, classification.categoryLabel ?? classification.category!, turn.history),
       summaryOutputSchema,
       this.options(turn),
     );
