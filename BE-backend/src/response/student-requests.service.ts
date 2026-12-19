@@ -128,6 +128,9 @@ export class StudentRequestsService {
       throw new ConflictException('This consent was already revoked');
     }
     const referral = await this.referrals.findById(consent.referralId);
+    this.workflow.emit(ResponseEvents.consentRevoked, request, request.studentId, referral ?? undefined, {
+      consentId: consent.id,
+    });
     let current = request;
     if (referral && ['sent', 'info_requested', 'accepted'].includes(referral.status)) {
       ({ request: current } = await this.workflow.endReferral(

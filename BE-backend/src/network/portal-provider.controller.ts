@@ -18,6 +18,8 @@ import {
   type UpdateServiceInput,
 } from './network.schemas.js';
 import { ProvidersService } from './providers.service.js';
+import { Audited } from '../audit/audited.decorator.js';
+import { changedFields } from '../audit/audit.types.js';
 
 /**
  * Provider staff keep their own listing current: description, locations, contact,
@@ -38,6 +40,7 @@ export class PortalProviderController {
   }
 
   @Patch()
+  @Audited('provider.updated', { resourceType: 'provider', idFromResult: 'id', meta: ({ body }) => ({ fields: changedFields(body) }) })
   update(@Body({ schema: portalUpdateProviderSchema }) body: PortalUpdateProviderInput) {
     return this.providers.updateOwn(body);
   }

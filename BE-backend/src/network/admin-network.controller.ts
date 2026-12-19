@@ -44,6 +44,8 @@ import {
   type VerifyProviderInput,
 } from './network.schemas.js';
 import { ProvidersService } from './providers.service.js';
+import { Audited } from '../audit/audited.decorator.js';
+import { changedFields } from '../audit/audit.types.js';
 
 @ApiTags('admin: categories')
 @ApiBearerAuth()
@@ -59,6 +61,7 @@ export class AdminCategoriesController {
   }
 
   @Post()
+  @Audited('category.created', { resourceType: 'category', idFromResult: 'slug' })
   @ApiConflictResponse({ description: 'The slug is taken' })
   create(@Body({ schema: createCategorySchema }) body: CreateCategoryInput) {
     return this.categories.create(body);
@@ -66,6 +69,7 @@ export class AdminCategoriesController {
 
   /** Slugs never change (providers and requests refer to them); deactivate instead. */
   @Patch(':slug')
+  @Audited('category.updated', { resourceType: 'category', idParam: 'slug', meta: ({ body }) => ({ fields: changedFields(body) }) })
   @ApiNotFoundResponse({ description: 'No such category' })
   update(
     @Param('slug', { schema: slug }) categorySlug: string,
@@ -86,6 +90,7 @@ export class AdminProvidersController {
 
   /** Starts as `pending`: not in the directory until verified. */
   @Post()
+  @Audited('provider.created', { resourceType: 'provider', idFromResult: 'id' })
   @ApiBadRequestResponse({ description: 'Invalid body, or unknown categories' })
   create(@Body({ schema: createProviderSchema }) body: CreateProviderInput) {
     return this.providers.create(body);
@@ -102,6 +107,7 @@ export class AdminProvidersController {
   }
 
   @Patch(':id')
+  @Audited('provider.updated', { resourceType: 'provider', idParam: 'id', meta: ({ body }) => ({ fields: changedFields(body) }) })
   update(
     @Param('id', { schema: objectId }) id: string,
     @Body({ schema: updateProviderSchema }) body: UpdateProviderInput,
@@ -111,6 +117,7 @@ export class AdminProvidersController {
 
   /** Archives: hidden everywhere, kept so past referrals still resolve. */
   @Delete(':id')
+  @Audited('provider.archived', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Archived' })
   async archive(@Param('id', { schema: objectId }) id: string) {
@@ -118,6 +125,7 @@ export class AdminProvidersController {
   }
 
   @Post(':id/verify')
+  @Audited('provider.verified', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(200)
   @ApiBadRequestResponse({ description: 'Archived, or no contact method yet' })
   verify(
@@ -129,6 +137,7 @@ export class AdminProvidersController {
 
   /** Takes the provider out of the directory; the note says why (shown to admins). */
   @Post(':id/reject')
+  @Audited('provider.rejected', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(200)
   reject(
     @Param('id', { schema: objectId }) id: string,
@@ -138,6 +147,7 @@ export class AdminProvidersController {
   }
 
   @Post(':id/services')
+  @Audited('provider.service_added', { resourceType: 'provider', idParam: 'id' })
   addService(
     @Param('id', { schema: objectId }) id: string,
     @Body({ schema: createServiceSchema }) body: CreateServiceInput,
@@ -146,6 +156,7 @@ export class AdminProvidersController {
   }
 
   @Patch(':id/services/:serviceId')
+  @Audited('provider.service_updated', { resourceType: 'provider', idParam: 'id', meta: ({ body }) => ({ fields: changedFields(body) }) })
   updateService(
     @Param('id', { schema: objectId }) id: string,
     @Param('serviceId', { schema: objectId }) serviceId: string,
@@ -155,6 +166,7 @@ export class AdminProvidersController {
   }
 
   @Delete(':id/services/:serviceId')
+  @Audited('provider.service_removed', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(204)
   async removeService(
     @Param('id', { schema: objectId }) id: string,

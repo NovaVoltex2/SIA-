@@ -5,7 +5,11 @@ import { ProvidersRepository } from '../network/providers.repository.js';
 import { CaseRecordsRepository } from './case-records.repository.js';
 import { ReferralsRepository } from './referrals.repository.js';
 import { RequestsRepository, type TransitionChanges } from './requests.repository.js';
-import { ResponseEvents, type ResponseEventPayload } from './response.events.js';
+import {
+  ResponseEvents,
+  type ResponseEventPayload,
+  type StatusChangedPayload,
+} from './response.events.js';
 import {
   canMoveReferral,
   canMoveRequest,
@@ -52,6 +56,14 @@ export class CaseWorkflow {
       changes,
     );
     if (!moved) throw new ConflictException('The request changed meanwhile; reload and try again');
+    this.emitStatus(ResponseEvents.requestStatusChanged, {
+      id: request.id,
+      requestId: request.id,
+      ref: request.ref,
+      from: request.status,
+      to,
+      actorId,
+    });
     return moved;
   }
 
@@ -72,6 +84,13 @@ export class CaseWorkflow {
       set,
     );
     if (!moved) throw new ConflictException('The referral changed meanwhile; reload and try again');
+    this.emitStatus(ResponseEvents.referralStatusChanged, {
+      id: referral.id,
+      requestId: referral.requestId,
+      from: referral.status,
+      to,
+      actorId,
+    });
     return moved;
   }
 
@@ -146,6 +165,7 @@ export class CaseWorkflow {
       request.status === 'referred'
         ? request
         : await this.moveRequest(request, 'referred', request.studentId);
+    this.emit(ResponseEvents.consentGranted, moved, request.studentId, sent, { consentId: consent.id });
     this.emit(ResponseEvents.referralSent, moved, request.studentId, sent);
     return { request: moved, referral: sent };
   }
@@ -201,7 +221,13 @@ export class CaseWorkflow {
     return finished;
   }
 
-  emit(name: EventName, request: AssistanceRequest, actorId: string, referral?: Referral) {
+  emit(
+    name: EventName,
+    request: AssistanceRequest,
+    actorId: string,
+    referral?: Referral,
+    extra?: Pick<ResponseEventPayload, 'consentId' | 'noteId' | 'changed'>,
+  ) {
     const payload: ResponseEventPayload = {
       requestId: request.id,
       ref: request.ref,
@@ -209,7 +235,12 @@ export class CaseWorkflow {
       urgency: request.urgency,
       actorId,
       ...(referral && { referralId: referral.id, providerId: referral.toProviderId }),
+      ...extra,
     };
+    this.events.emit(name, payload);
+  }
+
+  private emitStatus(name: EventName, payload: StatusChangedPayload) {
     this.events.emit(name, payload);
   }
 }
