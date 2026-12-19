@@ -1,8 +1,10 @@
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Storage } from '@nestjs/storage';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import { AttachmentsRepository } from '../src/files/attachments.repository.js';
 import { DOCUMENTS_DISK } from '../src/files/documents.disk.js';
+import { PendingUploadsCleanup } from '../src/files/pending-uploads.cleanup.js';
+import { AuditService } from '../src/audit/audit.service.js';
 import { CategoriesRepository } from '../src/network/categories.repository.js';
 import { ProvidersRepository } from '../src/network/providers.repository.js';
 import { createTestApp, type SignedInUser, type TestApp } from './support/test-app.js';
@@ -359,6 +361,67 @@ describe('Files: request attachments (e2e)', () => {
         .set(student.auth)
         .send({ filename: 'eleventh.pdf', contentType: 'application/pdf', size: 10 })
         .expect(409);
+    });
+  });
+
+  describe('expiring uploads never confirmed', () => {
+    const db = () => t.app.get<Connection>(getConnectionToken());
+    /** Moves the attachment's creation past FILES_PENDING_TTL_HOURS (24 h by default). */
+    async function age(id: string) {
+      await db()
+        .collection('attachments')
+        .updateOne({ _id: new Types.ObjectId(id) }, { $set: { createdAt: new Date(Date.now() - 48 * 3600_000) } });
+    }
+
+    /** Runs the job's work until this attachment has been handled (other stale rows may come first). */
+    async function cleanUntil(id: string) {
+      for (let i = 0; i < 10; i++) {
+        await t.app.get(PendingUploadsCleanup).run();
+        const row = await db()
+          .collection('attachments')
+          .findOne({ objectKey: (await repo().findById(id))!.objectKey });
+        if (row?.objectPurgedAt) return;
+      }
+      throw new Error('cleanup never reached the attachment');
+    }
+
+    it('deletes the object, marks the row expired and refuses a late confirm; confirmed ones stay', async () => {
+      const student = await t.signedIn(['student']);
+      const ref = await submit(student);
+      const stale = await uploadUrl(student, ref);
+      expect((await put(stale.upload, PDF)).status).toBe(200);
+      const never = await uploadUrl(student, ref); // URL issued, nothing uploaded
+      const confirmedId = await attach(student, ref);
+      const confirmed = (await repo().findById(confirmedId))!;
+      await age(stale.attachment.id);
+      await age(never.attachment.id);
+      await age(confirmedId);
+
+      await cleanUntil(stale.attachment.id);
+      await cleanUntil(never.attachment.id);
+
+      expect(await disk().exists(stale.objectKey)).toBe(false);
+      const expired = await repo().findById(stale.attachment.id);
+      expect(expired).toMatchObject({ status: 'expired', expiredAt: expect.any(Date) });
+      expect((await repo().findById(never.attachment.id))?.status).toBe('expired');
+      await t.http
+        .post(`/api/v1/requests/${ref}/attachments/${stale.attachment.id}/confirm`)
+        .set(student.auth)
+        .expect(409);
+      expect((await repo().findById(stale.attachment.id))?.status).toBe('expired');
+
+      // The confirmed attachment is untouched, object included.
+      expect((await repo().findById(confirmedId))?.status).toBe('ready');
+      expect(await disk().exists(confirmed.objectKey)).toBe(true);
+      // Expired uploads leave the student's list.
+      const list = await t.http.get(`/api/v1/requests/${ref}/attachments`).set(student.auth).expect(200);
+      expect(list.body.map((item: { id: string }) => item.id)).toEqual([confirmedId]);
+
+      await t.app.get(AuditService).flush();
+      const entry = await db()
+        .collection('audit_logs')
+        .findOne({ action: 'attachment.expired', resourceId: stale.attachment.id });
+      expect(entry).toMatchObject({ actorId: 'system', caseRef: ref, outcome: 'success' });
     });
   });
 });

@@ -86,7 +86,8 @@ export class AttachmentsService {
 
   /**
    * Checks the uploaded object and marks it `ready`. Missing object: 409, still pending (upload,
-   * then confirm again). Wrong size, type or content: the object is deleted, the attachment is
+   * then confirm again). An upload expired by the worker (never confirmed within
+   * `FILES_PENDING_TTL_HOURS`) is a 409 too, like any attachment no longer pending. Wrong size, type or content: the object is deleted, the attachment is
    * `rejected`, and the answer is a 422 saying why.
    */
   async confirm(ref: string, id: string) {

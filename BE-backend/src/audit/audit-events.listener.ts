@@ -216,12 +216,16 @@ export function authorizationEntry(event: AuthorizationEvent): AuditInput | null
   };
 }
 
-/** Attachment uploads, rejections, deletions and downloads (ids only, like the events). */
+/**
+ * Attachment uploads, rejections, deletions, downloads and expiries (ids only, like the events).
+ * Expiry is the worker's cleanup: actor `system`.
+ */
 export function attachmentEntry(name: string, payload: AttachmentEventPayload): AuditInput {
   return {
     action: name,
     outcome: name === FileEvents.attachmentRejected ? 'failure' : 'success',
     actorId: payload.actorId,
+    ...(payload.actorId === 'system' && { actorRoles: [] }),
     resourceType: 'attachment',
     resourceId: payload.attachmentId,
     caseRef: payload.ref,
