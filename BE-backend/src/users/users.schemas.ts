@@ -23,6 +23,29 @@ export const createStaffSchema = z.strictObject({
 });
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;
 
+/** Staff invite: the account gets these roles (and provider) when the invitee accepts. */
+export const createInviteSchema = z.strictObject({
+  email,
+  roles: createStaffSchema.shape.roles,
+  /** Required for the `provider` role. */
+  providerId: objectId.optional(),
+});
+export type CreateInviteInput = z.infer<typeof createInviteSchema>;
+
+export const listInvitesSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().max(64).optional(),
+});
+export type ListInvitesQuery = z.infer<typeof listInvitesSchema>;
+
+/** Public: the invitee chooses their name and password (same rules as account creation). */
+export const acceptInviteSchema = z.strictObject({
+  token: z.string().min(1).max(200),
+  name: createStaffSchema.shape.displayName,
+  password: newPassword,
+});
+export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;
+
 export const updateUserSchema = z
   .strictObject({
     displayName: z.string().trim().min(2).max(100),
