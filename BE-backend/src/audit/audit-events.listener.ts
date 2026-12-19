@@ -10,6 +10,7 @@ import {
   type StatusChangedPayload,
 } from '../response/response.events.js';
 import { FileEvents, type AttachmentEventPayload } from '../files/files.types.js';
+import { FollowUpEvents, type FollowUpEventPayload } from '../follow-ups/follow-up.types.js';
 import type { User } from '../users/user.types.js';
 import {
   WhatsAppEvents,
@@ -51,6 +52,11 @@ export class AuditEventsListener implements OnModuleInit, OnModuleDestroy {
     }
     for (const name of Object.values(FileEvents)) {
       const listener = (payload: AttachmentEventPayload) => void this.audit.record(attachmentEntry(name, payload));
+      this.events.on(name, listener);
+      this.listeners.push([name, listener]);
+    }
+    for (const name of Object.values(FollowUpEvents)) {
+      const listener = (payload: FollowUpEventPayload) => void this.audit.record(followUpEntry(name, payload));
       this.events.on(name, listener);
       this.listeners.push([name, listener]);
     }
@@ -219,6 +225,28 @@ export function attachmentEntry(name: string, payload: AttachmentEventPayload): 
     resourceType: 'attachment',
     resourceId: payload.attachmentId,
     caseRef: payload.ref,
+  };
+}
+
+/**
+ * Follow-ups scheduled, sent, cancelled or failed (src/follow-ups): ids, the type and the fixed
+ * outcome code only, never the staff note. Automatic ones are credited to `system` or `agent`.
+ */
+export function followUpEntry(name: string, payload: FollowUpEventPayload): AuditInput {
+  const automatic = payload.actorId === 'system' || payload.actorId === 'agent';
+  return {
+    action: name,
+    outcome: name === FollowUpEvents.failed ? 'failure' : 'success',
+    actorId: payload.actorId,
+    ...(automatic && { actorRoles: [] }),
+    resourceType: 'follow_up',
+    resourceId: payload.followUpId,
+    caseRef: payload.ref,
+    meta: {
+      type: payload.type,
+      ...(payload.referralId && { referralId: payload.referralId }),
+      ...(payload.outcome && { outcome: payload.outcome }),
+    },
   };
 }
 

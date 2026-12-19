@@ -105,6 +105,86 @@ export const TEMPLATES: Record<TemplateKey, Record<Language, Template>> = {
       body: 'Vous avez un nouveau message concernant la demande {ref}. Connectez-vous pour le lire.',
     },
   },
+  'follow_up.consent_reminder': {
+    en: {
+      title: 'Reminder: your consent is needed',
+      body: 'Your request {ref} is still waiting for your decision. Sign in to review it.',
+    },
+    fr: {
+      title: 'Rappel : votre consentement est requis',
+      body: 'Votre demande {ref} attend toujours votre décision. Connectez-vous pour l’examiner.',
+    },
+  },
+  'follow_up.info_reminder': {
+    en: {
+      title: 'Reminder: information requested',
+      body: 'More information is still needed on your request {ref}. Sign in to reply.',
+    },
+    fr: {
+      title: 'Rappel : informations demandées',
+      body: 'Des informations sont toujours nécessaires pour votre demande {ref}. Connectez-vous pour répondre.',
+    },
+  },
+  'follow_up.provider_reminder': {
+    en: {
+      title: 'Reminder: referral waiting',
+      body: 'Referral {ref} is still waiting for your answer. Sign in to view it.',
+    },
+    fr: {
+      title: 'Rappel : orientation en attente',
+      body: 'L’orientation {ref} attend toujours votre réponse. Connectez-vous pour la consulter.',
+    },
+  },
+  'follow_up.referral_sla': {
+    en: {
+      title: 'Referral not accepted in time',
+      body: 'Referral {ref} has not been accepted within the expected time. Sign in to follow up.',
+    },
+    fr: {
+      title: 'Orientation non acceptée à temps',
+      body: 'L’orientation {ref} n’a pas été acceptée dans le délai prévu. Connectez-vous pour assurer le suivi.',
+    },
+  },
+  'follow_up.stale_case': {
+    en: {
+      title: 'Case awaiting an update',
+      body: 'Case {ref} has had no update for a while. Sign in to review it.',
+    },
+    fr: {
+      title: 'Dossier en attente de mise à jour',
+      body: 'Le dossier {ref} n’a pas été mis à jour depuis un moment. Connectez-vous pour le consulter.',
+    },
+  },
+  'follow_up.resolved_check_in': {
+    en: {
+      title: 'Is your issue solved?',
+      body: 'Your request {ref} was marked resolved. Sign in to close it, or tell us if you still need help.',
+    },
+    fr: {
+      title: 'Votre problème est-il réglé ?',
+      body: 'Votre demande {ref} a été marquée résolue. Connectez-vous pour la clore ou dites-nous si besoin.',
+    },
+  },
+  'follow_up.check_in': {
+    en: {
+      title: 'Checking in',
+      body: 'We are checking in about your request {ref}. Sign in to view it or tell us how it is going.',
+    },
+    fr: {
+      title: 'Point de suivi',
+      body: 'Nous faisons le point sur votre demande {ref}. Connectez-vous pour la consulter ou nous donner des nouvelles.',
+    },
+  },
+  'follow_up.provider_check_in': {
+    en: {
+      title: 'Follow-up requested',
+      body: 'A follow-up is requested on case {ref}. Sign in to view it.',
+    },
+    fr: {
+      title: 'Suivi demandé',
+      body: 'Un suivi est demandé pour le dossier {ref}. Connectez-vous pour le consulter.',
+    },
+  },
 };
 
 export interface RenderedNotification {

@@ -86,6 +86,22 @@ describe('envSchema', () => {
     expect(blank.WEB_APP_URL).toBeUndefined();
   });
 
+  it('defaults the follow-up delays and bounds them', () => {
+    expect(envSchema.parse(base)).toMatchObject({
+      FOLLOW_UP_CONSENT_REMINDER_HOURS: 48,
+      FOLLOW_UP_PROVIDER_REMINDER_HOURS: 24,
+      FOLLOW_UP_REFERRAL_SLA_HOURS: 48,
+      FOLLOW_UP_INFO_REMINDER_HOURS: 72,
+      FOLLOW_UP_STALE_CASE_DAYS: 7,
+      FOLLOW_UP_RESOLVED_CHECKIN_DAYS: 7,
+      FOLLOW_UP_AGENT_CHECKIN_DAYS: 3,
+    });
+    expect(envSchema.parse({ ...base, FOLLOW_UP_REFERRAL_SLA_HOURS: '12' }).FOLLOW_UP_REFERRAL_SLA_HOURS).toBe(12);
+    expect(envSchema.safeParse({ ...base, FOLLOW_UP_PROVIDER_REMINDER_HOURS: '0' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, FOLLOW_UP_STALE_CASE_DAYS: '91' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, FOLLOW_UP_AGENT_CHECKIN_DAYS: '1.5' }).success).toBe(false);
+  });
+
   it('rejects a malformed duration', () => {
     expect(
       envSchema.safeParse({ ...base, AUTH_ACCESS_TOKEN_TTL: '15 minutes' })

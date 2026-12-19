@@ -11,6 +11,7 @@ import { RateLimitModule } from './common/rate-limit.module.js';
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { FilesModule } from './files/files.module.js';
+import { FollowUpsModule } from './follow-ups/follow-ups.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InsightsModule } from './insights/insights.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
@@ -68,6 +69,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
     KnowledgeModule,
     ConversationsModule,
     AgentModule,
+    FollowUpsModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.

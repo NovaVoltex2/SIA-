@@ -107,6 +107,8 @@ export interface AgentTools {
     turn: TurnContext,
     input: { classification: Classification; providerId: string },
   ): Promise<CreatedRequest>;
+  /** Plan step `schedule_follow_up`: a check-in with the student later (FollowUpsService). Never throws. */
+  scheduleFollowUp(turn: TurnContext, request: CreatedRequest): Promise<void>;
   /** Records the student's consent and sends the referral (CaseWorkflow.grantConsent). */
   shareRequest(turn: TurnContext, request: CreatedRequest, scopes: ConsentScope[], summary?: string): Promise<void>;
   /** Cancels the proposed referral (staff did not approve). */
@@ -207,6 +209,7 @@ export function buildAgentGraph(tools: AgentTools, checkpointer: BaseCheckpointS
         classification: state.classification!,
         providerId: state.consent!.providerId!,
       });
+      await tools.scheduleFollowUp(state.turn, request);
       if (!state.classification!.sensitive) return { request };
       return {
         request,

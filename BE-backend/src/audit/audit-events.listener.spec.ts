@@ -1,5 +1,5 @@
 import { FileEvents } from '../files/files.types.js';
-import { attachmentEntry, whatsappEntry } from './audit-events.listener.js';
+import { attachmentEntry, followUpEntry, whatsappEntry } from './audit-events.listener.js';
 
 describe('attachmentEntry', () => {
   const payload = { attachmentId: 'a1', requestId: 'r1', ref: 'SIA-2026-000001', actorId: 'u1' };
@@ -44,5 +44,38 @@ describe('whatsappEntry', () => {
       outcome: 'failure',
       meta: { reason: 'invalid_code' },
     });
+  });
+});
+
+describe('followUpEntry', () => {
+  it('records automatic follow-ups against the follow-up and its case, credited to the system', () => {
+    expect(
+      followUpEntry('follow_up.executed', {
+        followUpId: 'f1',
+        requestId: 'r1',
+        ref: 'SIA-2026-000001',
+        referralId: 'x1',
+        type: 'referral_sla',
+        actorId: 'system',
+        outcome: 'sent',
+      }),
+    ).toEqual({
+      action: 'follow_up.executed',
+      outcome: 'success',
+      actorId: 'system',
+      actorRoles: [],
+      resourceType: 'follow_up',
+      resourceId: 'f1',
+      caseRef: 'SIA-2026-000001',
+      meta: { type: 'referral_sla', referralId: 'x1', outcome: 'sent' },
+    });
+  });
+
+  it('credits staff actions to the staff member and marks failures', () => {
+    const base = { followUpId: 'f2', requestId: 'r1', ref: 'SIA-2026-000001', type: 'check_in' as const };
+    const cancelled = followUpEntry('follow_up.cancelled', { ...base, actorId: 'u1', outcome: 'cancelled_by_staff' });
+    expect(cancelled).toMatchObject({ actorId: 'u1', outcome: 'success' });
+    expect(cancelled).not.toHaveProperty('actorRoles');
+    expect(followUpEntry('follow_up.failed', { ...base, actorId: 'system', outcome: 'error' }).outcome).toBe('failure');
   });
 });

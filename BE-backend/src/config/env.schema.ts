@@ -110,6 +110,22 @@ export const envSchema = z.object({
   /** Registered alphanumeric sender id or short code; unset uses Africa's Talking's default. */
   AFRICASTALKING_SENDER_ID: blankAsUnset(z.string().min(1)),
 
+  // ── Follow-ups (src/follow-ups): automatic reminders, run by the worker ───────
+  /** A referral still waiting for the student's consent: remind the student after this long. */
+  FOLLOW_UP_CONSENT_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+  /** A referral sent and not yet accepted: remind the provider's staff after this long. */
+  FOLLOW_UP_PROVIDER_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  /** A referral sent and still not accepted: escalate to rights officers and admins (high priority). */
+  FOLLOW_UP_REFERRAL_SLA_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+  /** The provider asked the student for more information: remind the student after this long. */
+  FOLLOW_UP_INFO_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+  /** A case in progress with no status change: nudge the provider after this many days. */
+  FOLLOW_UP_STALE_CASE_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  /** A resolved request: ask the student whether the issue is solved after this many days. */
+  FOLLOW_UP_RESOLVED_CHECKIN_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  /** A request filed with the assistant: check in with the student after this many days. */
+  FOLLOW_UP_AGENT_CHECKIN_DAYS: z.coerce.number().int().min(1).max(90).default(3),
+
   // ── WhatsApp (MVP: self-hosted WuzAPI gateway; see docs/INFRASTRUCTURE_PLAN.md) ──
   // All optional: without WUZAPI_URL and WUZAPI_USER_TOKEN the channel is disabled.
   /** WuzAPI base URL, e.g. http://127.0.0.1:8088 locally, the EC2 private address in AWS. */
