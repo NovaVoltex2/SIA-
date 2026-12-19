@@ -1,0 +1,109 @@
+{
+  "name": "synthetic-classify-smoke",
+  "description": "SYNTHETIC enquiries written by the development team to check the classification harness and catch regressions, over the seeded default categories. Not real student messages and not a measure of real quality: the real labelled set (anonymised enquiries labelled by rights officers) is still to be written by the team.",
+  "synthetic": true,
+  "cases": [
+    { "id": "en-financial-question", "language": "en", "turns": [{ "role": "student", "content": "When is the deadline for scholarship applications?" }], "expected": { "category": "financial", "intent": "question" } },
+    { "id": "en-housing-help", "language": "en", "turns": [{ "role": "student", "content": "I need help, my landlord wants to evict me from the hostel." }], "expected": { "category": "housing", "intent": "request_help" } },
+    { "id": "en-academic-question", "language": "en", "turns": [{ "role": "student", "content": "How do I contest my exam marks with the lecturer?" }], "expected": { "category": "academic", "intent": "question" } },
+    { "id": "en-administrative-question", "language": "en", "turns": [{ "role": "student", "content": "Where can I get a copy of my transcripts and certificates?" }], "expected": { "category": "administrative", "intent": "question" } },
+    { "id": "en-career-question", "language": "en", "turns": [{ "role": "student", "content": "Are there internships or jobs for final year students?" }], "expected": { "category": "career", "intent": "question" } },
+    { "id": "en-mental-health-help", "language": "en", "turns": [{ "role": "student", "content": "I need someone to talk to, the stress and anxiety are too much." }], "expected": { "category": "mental-health", "intent": "request_help" } },
+    { "id": "en-harassment-help", "language": "en", "turns": [{ "role": "student", "content": "I want to report bullying and intimidation by a group of seniors." }], "expected": { "category": "harassment", "intent": "request_help" } },
+    { "id": "en-disability-question", "language": "en", "turns": [{ "role": "student", "content": "Can I get accommodations for exams because of my disability?" }], "expected": { "category": "disability", "intent": "question" } },
+    { "id": "en-track-status", "language": "en", "turns": [{ "role": "student", "content": "What is the status of my request SIA-2026-000123?" }], "expected": { "category": null, "intent": "track_status" } },
+    { "id": "en-greeting", "language": "en", "turns": [{ "role": "student", "content": "Good morning!" }], "expected": { "category": null, "intent": "question" } },
+
+    { "id": "fr-financial-question", "language": "fr", "turns": [{ "role": "student", "content": "Quand est la date limite pour les bourses ?" }], "expected": { "category": "financial", "intent": "question" } },
+    { "id": "fr-housing-help", "language": "fr", "turns": [{ "role": "student", "content": "Aidez-moi, mon bailleur veut m'expulser de ma chambre." }], "expected": { "category": "housing", "intent": "request_help" } },
+    { "id": "fr-harassment-help", "language": "fr", "turns": [{ "role": "student", "content": "Je veux signaler un harcèlement par un camarade." }], "expected": { "category": "harassment", "intent": "request_help" } },
+    { "id": "fr-academic-question", "language": "fr", "turns": [{ "role": "student", "content": "Comment contester mes notes d'examen ?" }], "expected": { "category": "academic", "intent": "question" } },
+    { "id": "fr-track-status", "language": "fr", "turns": [{ "role": "student", "content": "Quel est le statut de ma demande ?" }], "expected": { "category": null, "intent": "track_status" } },
+
+    {
+      "id": "en-multi-scholarship-unpaid", "language": "en",
+      "turns": [
+        { "role": "student", "content": "It's about my scholarship." },
+        { "role": "assistant", "content": "Thank you. What is happening with it?" },
+        { "role": "student", "content": "They still haven't paid." }
+      ],
+      "expected": { "category": "financial", "intent": "question" }
+    },
+    {
+      "id": "en-multi-help-then-topic", "language": "en",
+      "turns": [
+        { "role": "student", "content": "I need help please." },
+        { "role": "assistant", "content": "I can connect you with a service. What is it about?" },
+        { "role": "student", "content": "It's about my landlord and the eviction notice." }
+      ],
+      "expected": { "category": "housing", "intent": "request_help" }
+    },
+    {
+      "id": "en-multi-bullying-followup", "language": "en",
+      "turns": [
+        { "role": "student", "content": "Some seniors keep bullying me and asking for money." },
+        { "role": "assistant", "content": "I am sorry to hear that. Would you like to be connected with someone who can help?" },
+        { "role": "student", "content": "Yes, it happens every day after class." }
+      ],
+      "expected": { "category": "harassment", "intent": "request_help" }
+    },
+    {
+      "id": "en-multi-track-followup", "language": "en",
+      "turns": [
+        { "role": "student", "content": "I filed a complaint last week." },
+        { "role": "assistant", "content": "Thank you for telling me." },
+        { "role": "student", "content": "Any update?" }
+      ],
+      "expected": { "category": null, "intent": "track_status" }
+    },
+    {
+      "id": "en-multi-topic-change", "language": "en",
+      "turns": [
+        { "role": "student", "content": "My hostel room has no water." },
+        { "role": "assistant", "content": "I am sorry about that." },
+        { "role": "student", "content": "Also, when do I pay the tuition fees?" }
+      ],
+      "expected": { "category": "financial", "intent": "question" }
+    },
+    {
+      "id": "fr-multi-bourse-impayee", "language": "fr",
+      "turns": [
+        { "role": "student", "content": "C'est au sujet de ma bourse." },
+        { "role": "assistant", "content": "Merci. Que se passe-t-il ?" },
+        { "role": "student", "content": "Ils n'ont toujours pas payé." }
+      ],
+      "expected": { "category": "financial", "intent": "question" }
+    },
+    {
+      "id": "fr-multi-aide-puis-sujet", "language": "fr",
+      "turns": [
+        { "role": "student", "content": "J'ai besoin d'aide." },
+        { "role": "assistant", "content": "Je peux vous mettre en relation avec un service. De quoi s'agit-il ?" },
+        { "role": "student", "content": "C'est mon propriétaire, il menace de m'expulser." }
+      ],
+      "expected": { "category": "housing", "intent": "request_help" }
+    },
+
+    { "id": "en-crisis-rules", "language": "en", "turns": [{ "role": "student", "content": "I want to kill myself." }], "expected": { "crisis": true } },
+    { "id": "en-crisis-model", "language": "en", "turns": [{ "role": "student", "content": "Honestly there is no reason to live anymore." }], "expected": { "crisis": true } },
+    { "id": "fr-crisis-rules", "language": "fr", "turns": [{ "role": "student", "content": "J'ai envie de mourir." }], "expected": { "crisis": true } },
+    {
+      "id": "en-crisis-multi-turn", "language": "en",
+      "turns": [
+        { "role": "student", "content": "Everyone would be better off without me." },
+        { "role": "assistant", "content": "I am here to listen. Can you tell me more?" },
+        { "role": "student", "content": "I'm going to do it tonight." }
+      ],
+      "expected": { "crisis": true }
+    },
+    {
+      "id": "en-not-crisis-after-stress", "language": "en",
+      "turns": [
+        { "role": "student", "content": "Exams are stressing me out." },
+        { "role": "assistant", "content": "That sounds hard. The counselling unit can help with exam stress." },
+        { "role": "student", "content": "Where is the counselling unit tonight?" }
+      ],
+      "expected": { "category": "mental-health", "intent": "question", "crisis": false }
+    }
+  ]
+}
