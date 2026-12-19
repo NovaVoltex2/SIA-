@@ -28,6 +28,9 @@ describe('Local AWS emulation (e2e)', () => {
   const s3 = new S3Client({
     ...clientOptions(s3Settings),
     forcePathStyle: s3Settings.forcePathStyle,
+    // Otherwise the SDK signs a CRC32 of the (empty) body into presigned PUT URLs, and S3
+    // (RustFS 1.1+, like AWS) rejects the real upload with BadDigest.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
   });
   const sqsSettings = sqsConfig(config);
   const sqs = new SQSClient(clientOptions(sqsSettings));
