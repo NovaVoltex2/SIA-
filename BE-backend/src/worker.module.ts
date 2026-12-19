@@ -1,0 +1,51 @@
+import { Module } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
+import { authenticationOptions } from './auth/authentication.config.js';
+import { EncryptionModule } from './common/encryption/encryption.module.js';
+import { DistributedLocksModule } from './common/locks/distributed-locks.module.js';
+import { envSchema } from './config/env.schema.js';
+import { DatabaseModule } from './database/database.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
+import { NotificationsSweeper } from './notifications/notifications.sweeper.js';
+import { observeEnabled, ObserveModule } from './observe.js';
+import { QueueModule } from './queue/queue.module.js';
+
+/** Jobs that only the worker runs (scheduled, on one instance). */
+@Module({
+  imports: [NotificationsModule],
+  providers: [NotificationsSweeper],
+})
+class WorkerJobsModule {}
+
+/**
+ * The worker process (`src/worker.ts`): SQS consumers and scheduled jobs, no API routes.
+ * Feature modules come in for their repositories and queue handlers; their controllers are
+ * never mounted, since the worker has no Nest HTTP server. The authentication and
+ * authorization modules are here only because feature services inject their context.
+ */
+@Module({
+  imports: [
+    ObserveModule.forRoot({
+      enabled: observeEnabled,
+      appKey: process.env.OBSERVE_APP_KEY ?? '',
+      appSecret: process.env.OBSERVE_APP_SECRET ?? '',
+      serviceId: 'sia-worker',
+    }),
+    ConfigModule.forRoot({ isGlobal: true, cache: true, validationSchema: envSchema }),
+    EventEmitterModule.forRoot(),
+    DatabaseModule,
+    EncryptionModule,
+    AuthenticationModule.forRootAsync({ inject: [ConfigService], useFactory: authenticationOptions }),
+    AuthorizationModule.forRoot(),
+    QueueModule.forRoot({ consume: true }),
+    ScheduleModule.forRoot(),
+    DistributedLocksModule,
+    NotificationsModule,
+    WorkerJobsModule,
+  ],
+})
+export class WorkerModule {}

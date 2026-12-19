@@ -16,6 +16,10 @@ const duration = z
   .string()
   .regex(/^\d+[smhd]$/, 'must be a duration such as 15m, 12h or 30d');
 
+/** An optional value where an empty string (`KEY=` in .env) means unset. */
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 /**
  * Every environment variable the backend reads, validated at startup.
  * A missing or malformed value stops the app before it serves anything.
@@ -85,6 +89,26 @@ export const envSchema = z.object({
   // ── Email: SMTP everywhere (Mailpit locally, Amazon SES SMTP in production) ──
   SMTP_URL: z.url().default('smtp://127.0.0.1:1025'),
   MAIL_FROM: z.string().min(3).default('SIA <no-reply@sia.local>'),
+
+  // ── Queues (src/queue) ─────────────────────────────────────────────────────
+  /**
+   * Run the SQS consumers in this process. The API leaves it off; the worker (`src/worker.ts`)
+   * always consumes. Turn it on for the API only to run everything in one process.
+   */
+  QUEUE_CONSUMERS_ENABLED: z.stringbool().default(false),
+  /** Messages handled at the same time, per queue. */
+  QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+
+  // ── Notifications (src/notifications) ─────────────────────────────────────
+  /** The web app, linked from emails ("sign in to view"). Unset: no link. */
+  WEB_APP_URL: blankAsUnset(z.url()),
+  /** A pending email/SMS row whose message hasn't been handled after this long is enqueued again. */
+  NOTIFICATIONS_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
+  /** Africa's Talking SMS. All three unset: SMS rows are `skipped` (logged, not sent). */
+  AFRICASTALKING_USERNAME: blankAsUnset(z.string().min(1)),
+  AFRICASTALKING_API_KEY: blankAsUnset(z.string().min(1)),
+  /** Registered alphanumeric sender id or short code; unset uses Africa's Talking's default. */
+  AFRICASTALKING_SENDER_ID: blankAsUnset(z.string().min(1)),
 
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),

@@ -99,6 +99,18 @@ export class UsersRepository implements OnModuleInit {
     };
   }
 
+  /**
+   * Ids of active accounts with this role and/or provider: who to notify (a provider's staff,
+   * the rights officers). Capped, since notifications fan out to every id.
+   */
+  async findActiveIds(query: { role?: Role; providerId?: string }, limit = 500): Promise<string[]> {
+    const filter: QueryFilter<UserEntity> = { status: 'active' };
+    if (query.role) filter.roles = query.role;
+    if (query.providerId) filter.providerId = query.providerId;
+    const rows = await this.users.find(filter).select('_id').limit(limit).lean<{ _id: { toString(): string } }[]>();
+    return rows.map((row) => row._id.toString());
+  }
+
   async countByRole(role: Role): Promise<number> {
     return this.users.countDocuments({ roles: role, status: 'active' });
   }
