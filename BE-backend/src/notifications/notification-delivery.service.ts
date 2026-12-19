@@ -66,6 +66,8 @@ export class NotificationDelivery implements OnModuleInit {
       );
       if (outcome.status === 'sent') {
         await this.notifications.finish(row.id, 'sent');
+      } else if (outcome.status === 'deferred') {
+        await this.notifications.defer(row.id, outcome.until, outcome.reason);
       } else {
         await this.notifications.finish(row.id, 'skipped', outcome.reason);
       }

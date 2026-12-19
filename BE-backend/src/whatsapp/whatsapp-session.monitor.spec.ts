@@ -45,4 +45,14 @@ describe('WhatsAppSessionMonitor', () => {
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith(WhatsAppEvents.sessionLost, expect.objectContaining({ loggedIn: false }));
   });
+
+  it('emits session_restored once when the number works again', async () => {
+    const { monitor, emit, sessionStatus } = setup({ loggedIn: false });
+    await monitor.check();
+    sessionStatus.mockResolvedValue({ connected: true, loggedIn: true });
+    await monitor.check();
+    await monitor.check();
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith(WhatsAppEvents.sessionRestored, expect.objectContaining({ at: expect.any(Date) }));
+  });
 });

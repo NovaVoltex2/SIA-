@@ -146,6 +146,14 @@ describe('envSchema', () => {
     expect(env.WUZAPI_URL).toBeUndefined();
     expect(env.WUZAPI_USER_TOKEN).toBeUndefined();
     expect(env.WUZAPI_WEBHOOK_HMAC_KEY).toBeUndefined();
+    expect(env).toMatchObject({
+      WHATSAPP_SWEEP_AFTER_MINUTES: 5,
+      WHATSAPP_MAX_OUTBOUND_PER_MINUTE: 10,
+      WHATSAPP_MAX_OUTBOUND_GLOBAL_PER_MINUTE: 60,
+    });
+    expect(envSchema.parse({ ...base, WHATSAPP_SWEEP_AFTER_MINUTES: '2' }).WHATSAPP_SWEEP_AFTER_MINUTES).toBe(2);
+    expect(envSchema.safeParse({ ...base, WHATSAPP_SWEEP_AFTER_MINUTES: '0' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, WHATSAPP_MAX_OUTBOUND_PER_MINUTE: '0' }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, WUZAPI_URL: 'not a url' }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, WUZAPI_WEBHOOK_HMAC_KEY: 'short' }).success).toBe(false);
     expect(

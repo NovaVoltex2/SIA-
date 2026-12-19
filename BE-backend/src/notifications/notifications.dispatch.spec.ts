@@ -109,6 +109,7 @@ describe('NotificationDelivery', () => {
       claim: vi.fn(async () => claimed),
       finish: vi.fn(),
       release: vi.fn(),
+      defer: vi.fn(),
     };
     const deliverFn = vi.fn(deliver);
     const channel: NotificationChannel = { channel: 'email', deliver: deliverFn };
@@ -157,5 +158,18 @@ describe('NotificationDelivery', () => {
     });
     await last.service.deliver('n1');
     expect(last.notifications.finish).toHaveBeenCalledWith('n1', 'failed', 'Error: still down');
+  });
+
+  it('defers a rate-limited row to the next window without failing or finishing it', async () => {
+    const until = new Date(Date.now() + 30_000);
+    const { service, notifications } = delivery(row, async () => ({
+      status: 'deferred',
+      until,
+      reason: 'whatsapp global rate limit',
+    }));
+    await service.deliver('n1');
+    expect(notifications.defer).toHaveBeenCalledWith('n1', until, 'whatsapp global rate limit');
+    expect(notifications.finish).not.toHaveBeenCalled();
+    expect(notifications.release).not.toHaveBeenCalled();
   });
 });

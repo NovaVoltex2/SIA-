@@ -7,7 +7,9 @@ import type { Language, NotificationData, TemplateKey } from './notification.typ
  * Rule: a notification says THAT something happened on a request, never WHAT. No category,
  * description, provider or student name, note or message text: emails sit in shared inboxes,
  * SMS show on lock screens and in operator logs. The request ref and a call to sign in is all.
- * `templates.spec.ts` fails on texts that interpolate anything but `{ref}`.
+ * `templates.spec.ts` fails on texts that interpolate anything but `{ref}`. System templates
+ * (`SYSTEM_TEMPLATE_KEYS`, for admins) are about the platform: no ref, no placeholder, and never
+ * a phone number or anything a student wrote.
  */
 interface Template {
   title: string;
@@ -183,6 +185,26 @@ export const TEMPLATES: Record<TemplateKey, Record<Language, Template>> = {
     fr: {
       title: 'Suivi demandé',
       body: 'Un suivi est demandé pour le dossier {ref}. Connectez-vous pour le consulter.',
+    },
+  },
+  'whatsapp.session_lost': {
+    en: {
+      title: 'WhatsApp disconnected',
+      body: 'SIA’s WhatsApp channel is disconnected. Sign in to the admin portal to pair it again.',
+    },
+    fr: {
+      title: 'WhatsApp déconnecté',
+      body: 'Le canal WhatsApp de SIA est déconnecté. Connectez-vous au portail d’administration pour le réassocier.',
+    },
+  },
+  'whatsapp.session_restored': {
+    en: {
+      title: 'WhatsApp reconnected',
+      body: 'SIA’s WhatsApp channel is connected again. No action is needed.',
+    },
+    fr: {
+      title: 'WhatsApp reconnecté',
+      body: 'Le canal WhatsApp de SIA est de nouveau connecté. Aucune action n’est nécessaire.',
     },
   },
 };

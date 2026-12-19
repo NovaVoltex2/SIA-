@@ -282,6 +282,7 @@ export function whatsappEntry(
         },
       };
     case WhatsAppEvents.numberLinked:
+    case WhatsAppEvents.numberUnlinked:
     case WhatsAppEvents.linkCodeIssued:
       return {
         action: name,
@@ -298,7 +299,10 @@ export function whatsappEntry(
         resourceType: 'user',
         ...(payload.reason && { meta: { reason: payload.reason } }),
       };
+    case WhatsAppEvents.sessionRestored:
+      return { action: name, actorId: 'system', actorRoles: [], resourceType: 'whatsapp_session' };
     default:
+      // whatsapp.session_lost
       return { action: name, outcome: 'failure', actorId: 'system', actorRoles: [], resourceType: 'whatsapp_session' };
   }
 }

@@ -148,6 +148,16 @@ export class UsersRepository implements OnModuleInit {
     return row ? toUser(row) : null;
   }
 
+  /** Removes the account's WhatsApp number. True when there was one. */
+  async unlinkWhatsappWaId(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    const result = await this.users.updateOne(
+      { _id: userId, whatsappWaId: { $exists: true } },
+      { $unset: { whatsappWaId: 1 } },
+    );
+    return result.modifiedCount === 1;
+  }
+
   async countByRole(role: Role): Promise<number> {
     return this.users.countDocuments({ roles: role, status: 'active' });
   }
