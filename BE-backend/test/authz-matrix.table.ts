@@ -62,6 +62,8 @@ export interface Fixture {
   newAttachment(c: CaseFixture): Promise<string>;
   newFollowUp(c: CaseFixture): Promise<string>;
   newKnowledge(): Promise<string>;
+  /** A pending staff invite (rights officer) created by an admin. */
+  newInvite(): Promise<string>;
   /** A fresh verified provider with one service (for archive / remove-service). */
   newProvider(): Promise<{ id: string; serviceId: string }>;
   /** A fresh service on the fixture provider. */
@@ -148,6 +150,12 @@ export const MATRIX: Record<string, MatrixRow> = {
   // Accounts
   'POST /api/v1/admin/users': { expect: ADMINS },
   'GET /api/v1/admin/users': { expect: ADMINS },
+  // Staff invites: admins; accepting is public (the token is the credential)
+  'POST /api/v1/admin/invites': { expect: ADMINS },
+  'GET /api/v1/admin/invites': { expect: ADMINS },
+  'DELETE /api/v1/admin/invites/:id': { expect: ADMINS, fresh: async (f) => ({ id: await f.newInvite() }) },
+  'POST /api/v1/admin/invites/:id/resend': { expect: ADMINS, fresh: async (f) => ({ id: await f.newInvite() }) },
+  'POST /api/v1/invites/accept': { expect: PUBLIC },
   'GET /api/v1/admin/users/:id': { expect: ADMINS, params: (f) => ({ id: f.userId }) },
   'PATCH /api/v1/admin/users/:id': { expect: ADMINS, params: (f) => ({ id: f.userId }) },
 
@@ -293,6 +301,13 @@ export const MATRIX: Record<string, MatrixRow> = {
   // WhatsApp: the signed webhook is public (its HMAC guard is tested in whatsapp.e2e-spec.ts)
   'POST /api/v1/webhooks/whatsapp': { expect: PUBLIC },
   'POST /api/v1/me/whatsapp/link-code': { expect: STUDENTS },
+  'GET /api/v1/me/whatsapp': { expect: STUDENTS },
+  'DELETE /api/v1/me/whatsapp': { expect: STUDENTS },
+  // Re-pairing SIA's number: admins (the spec binds an enabled stub channel, so no 503)
+  'GET /api/v1/admin/whatsapp/status': { expect: ADMINS },
+  'POST /api/v1/admin/whatsapp/connect': { expect: ADMINS },
+  'GET /api/v1/admin/whatsapp/qr': { expect: ADMINS },
+  'POST /api/v1/admin/whatsapp/logout': { expect: ADMINS },
 
   // Knowledge base: admins
   'POST /api/v1/admin/knowledge/upload-url': { expect: ADMINS },

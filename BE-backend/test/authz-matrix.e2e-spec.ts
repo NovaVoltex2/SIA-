@@ -4,6 +4,7 @@ import { AttachmentsRepository } from '../src/files/attachments.repository.js';
 import { CategoriesRepository } from '../src/network/categories.repository.js';
 import { ProvidersRepository } from '../src/network/providers.repository.js';
 import { NotificationsRepository } from '../src/notifications/notifications.repository.js';
+import { WhatsAppChannel } from '../src/whatsapp/whatsapp.channel.js';
 import {
   MATRIX,
   PRINCIPALS,
@@ -15,6 +16,28 @@ import {
   type Principal,
 } from './authz-matrix.table.js';
 import { createTestApp, type SignedInUser, type TestApp } from './support/test-app.js';
+
+// Invite emails build their link from WEB_APP_URL (unset: 503); set before the config loads.
+vi.hoisted(() => {
+  process.env.WEB_APP_URL ??= 'http://localhost:5173';
+});
+
+/**
+ * An enabled WhatsApp channel that never leaves the process, so the admin re-pair routes run
+ * their handlers (a disabled channel answers 503, which the matrix treats as a failure).
+ */
+const whatsAppStub = {
+  provider: 'matrix-stub',
+  enabled: true,
+  sendText: async () => ({ id: 'matrix', timestamp: new Date() }),
+  sendMedia: async () => ({ id: 'matrix', timestamp: new Date() }),
+  markRead: async () => undefined,
+  setTyping: async () => undefined,
+  sessionStatus: async () => ({ connected: true, loggedIn: true }),
+  connect: async () => undefined,
+  pairingQr: async () => ({ image: 'data:image/png;base64,AA==' }),
+  logout: async () => undefined,
+};
 
 /**
  * Every route × every kind of caller, against the expectations in `authz-matrix.table.ts`.
@@ -66,7 +89,9 @@ describe('Authorization matrix (e2e)', () => {
   let fixture: Fixture;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({
+      override: (builder) => builder.overrideProvider(WhatsAppChannel).useValue(whatsAppStub),
+    });
     await t.app.listen(0, '127.0.0.1');
     baseUrl = `http://127.0.0.1:${(t.app.getHttpServer().address() as AddressInfo).port}`;
     routes = discoverRoutes(t);
@@ -181,6 +206,14 @@ describe('Authorization matrix (e2e)', () => {
         })
       ).document.id;
 
+    const newInvite = async () =>
+      (
+        await call<{ id: string }>('POST', '/api/v1/admin/invites', admin, {
+          email: `authz-matrix-${randomUUID().slice(0, 8)}@example.com`,
+          roles: ['rights_officer'],
+        })
+      ).id;
+
     const mainCase = await newCase();
     mainCase.attachmentId = await newAttachment(mainCase);
     mainCase.followUpId = await newFollowUp(mainCase);
@@ -210,6 +243,7 @@ describe('Authorization matrix (e2e)', () => {
       newAttachment,
       newFollowUp,
       newKnowledge,
+      newInvite,
       newProvider: () => makeProvider(`Authz Matrix Spare ${randomUUID().slice(0, 8)}`),
       newServiceOnProvider: async () =>
         (await providers.addService(main.id, { name: 'Matrix spare service', categories: [], active: true }))!
