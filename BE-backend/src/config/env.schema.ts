@@ -64,6 +64,28 @@ export const envSchema = z.object({
       message: 'must be 32 bytes, base64-encoded (openssl rand -base64 32)',
     }),
 
+  // ── AWS (local emulators in development, real AWS in production) ──────────
+  // Same code everywhere: only these values change (docs/AWS_MIGRATION_GUIDE.md).
+  // Credentials are read by the AWS SDK's default chain (AWS_ACCESS_KEY_ID/… locally,
+  // the App Runner instance role in production), never from this schema.
+  AWS_REGION: z.string().min(1).default('eu-west-1'),
+  /** S3-compatible endpoint (RustFS locally). Unset in production: AWS's regional endpoint. */
+  AWS_ENDPOINT_URL_S3: z.url().optional(),
+  /** SQS-compatible endpoint (ElasticMQ locally). Unset in production. */
+  AWS_ENDPOINT_URL_SQS: z.url().optional(),
+  /** Path-style S3 URLs (`endpoint/bucket/key`), needed by local S3 emulators. */
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+  /** Private bucket for attachments and knowledge documents. */
+  S3_BUCKET_DOCUMENTS: z.string().min(3).default('sia-documents-dev'),
+  /** Queue for outgoing notifications (email, SMS, WhatsApp). */
+  SQS_QUEUE_URL_NOTIFICATIONS: z.url().default('http://127.0.0.1:9324/000000000000/sia-notifications'),
+  /** Queue for background jobs (knowledge ingestion, inbound WhatsApp, follow-ups). */
+  SQS_QUEUE_URL_JOBS: z.url().default('http://127.0.0.1:9324/000000000000/sia-jobs'),
+
+  // ── Email: SMTP everywhere (Mailpit locally, Amazon SES SMTP in production) ──
+  SMTP_URL: z.url().default('smtp://127.0.0.1:1025'),
+  MAIL_FROM: z.string().min(3).default('SIA <no-reply@sia.local>'),
+
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 
