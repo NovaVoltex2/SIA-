@@ -9,6 +9,10 @@ import { EncryptionModule } from './common/encryption/encryption.module.js';
 import { DistributedLocksModule } from './common/locks/distributed-locks.module.js';
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
+import { FilesModule } from './files/files.module.js';
+import { KnowledgeModule } from './knowledge/knowledge.module.js';
+import { LlmModule } from './llm/llm.module.js';
+import { AgentModule } from './agent/agent.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { NotificationsSweeper } from './notifications/notifications.sweeper.js';
 import { observeEnabled, ObserveModule } from './observe.js';
@@ -51,6 +55,12 @@ class WorkerJobsModule {}
     // sent messages) here too, since they happen in this process.
     WhatsAppWorkerModule,
     AuditModule,
+    // Knowledge ingestion (`knowledge.ingest` jobs): the documents disk, the models, the handler.
+    FilesModule,
+    LlmModule,
+    KnowledgeModule,
+    // The assistant answers WhatsApp messages (whatsapp.inbound jobs run here).
+    AgentModule,
     WorkerJobsModule,
   ],
 })

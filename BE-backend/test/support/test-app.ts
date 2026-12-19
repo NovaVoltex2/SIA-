@@ -6,7 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp, createLogger } from '../../src/app.setup.js';
 import { UsersRepository } from '../../src/users/users.repository.js';
-import type { Role, User } from '../../src/users/user.types.js';
+import type { Role, StudentProfile, User } from '../../src/users/user.types.js';
 
 export const TEST_PASSWORD = 'correct horse battery';
 
@@ -14,7 +14,7 @@ export interface TestApp {
   app: NestExpressApplication;
   http: ReturnType<typeof request>;
   /** Creates an account directly (no policy) and signs it in through the real route. */
-  signedIn(roles: Role[], extra?: { providerId?: string }): Promise<SignedInUser>;
+  signedIn(roles: Role[], extra?: { providerId?: string; student?: StudentProfile }): Promise<SignedInUser>;
   uniqueEmail(prefix: string): string;
 }
 
@@ -58,7 +58,10 @@ export async function createTestApp(
   const uniqueEmail = (prefix: string) =>
     `${prefix.replace(/[^a-z0-9]/gi, '')}.${Date.now()}.${process.pid}.${seq++}@example.edu`;
 
-  async function signedIn(roles: Role[], extra: { providerId?: string } = {}): Promise<SignedInUser> {
+  async function signedIn(
+    roles: Role[],
+    extra: { providerId?: string; student?: StudentProfile } = {},
+  ): Promise<SignedInUser> {
     const email = uniqueEmail(roles[0]);
     const user = await app.get(UsersRepository).create({
       email,

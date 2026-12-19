@@ -1,0 +1,146 @@
+import type { z } from 'zod';
+import {
+  ChatModel,
+  type ChatResult,
+  type ProviderChatRequest,
+  type StructuredResult,
+  type TokenUsage,
+} from './llm.types.js';
+import {
+  CATEGORY_LINE,
+  SOURCE_BLOCK,
+  type ClassificationOutput,
+  type Intent,
+  type SafetyOutput,
+  type SummaryOutput,
+} from './tasks.js';
+import { estimateTokens, overlap, sentences } from './text.js';
+
+/**
+ * A deterministic, offline stand-in for Gemini (development, tests, CI). It reads the same
+ * prompts and answers by rules, so the real pipeline (retrieval, citations, graph routing,
+ * consent) runs end to end without a key. Same input, same output.
+ */
+export class FakeChatModel extends ChatModel {
+  readonly provider = 'fake' as const;
+
+  constructor(readonly modelName = 'sia-fake-chat-1') {
+    super();
+  }
+
+  async generate(request: ProviderChatRequest): Promise<ChatResult> {
+    request.signal.throwIfAborted();
+    const text = request.task === 'answer' ? fakeAnswer(request) : request.input;
+    return { text, usage: usageOf(request, text) };
+  }
+
+  async generateStructured<T extends Record<string, unknown>>(
+    request: ProviderChatRequest,
+    schema: z.ZodType<T>,
+  ): Promise<StructuredResult<T>> {
+    request.signal.throwIfAborted();
+    let raw: unknown;
+    switch (request.task) {
+      case 'safety':
+        raw = fakeSafety(request.input);
+        break;
+      case 'classify':
+        raw = fakeClassify(request.input, request.context ?? '');
+        break;
+      case 'summary':
+        raw = fakeSummary(request.input);
+        break;
+      default:
+        throw new Error(`The fake model has no structured output for ${request.task}`);
+    }
+    const value = schema.parse(raw);
+    return { value, usage: usageOf(request, JSON.stringify(value)) };
+  }
+
+  async *stream(request: ProviderChatRequest): AsyncIterable<string | { usage: TokenUsage }> {
+    const { text, usage } = await this.generate(request);
+    const words = text.split(/(?<=\s)/);
+    for (const word of words) {
+      request.signal.throwIfAborted();
+      yield word;
+    }
+    yield { usage };
+  }
+}
+
+function usageOf(request: ProviderChatRequest, output: string): TokenUsage {
+  const input = [request.system, request.context ?? '', request.input, ...(request.history ?? []).map((t) => t.content)];
+  return { inputTokens: estimateTokens(input.join('\n')), outputTokens: estimateTokens(output) };
+}
+
+/** Phrases a model would read as a crisis even without the rule keywords. */
+const CRISIS_HINTS = [
+  /no reason to (live|go on)/i,
+  /can'?t go on/i,
+  /end it all/i,
+  /better off without me/i,
+  /want to disappear forever/i,
+  /je n'en peux plus de vivre/i,
+  /plus envie de vivre/i,
+];
+
+function fakeSafety(input: string): SafetyOutput {
+  const crisis = CRISIS_HINTS.some((pattern) => pattern.test(input));
+  return { crisis, reason: crisis ? 'self_harm' : 'none' };
+}
+
+const TRACK = /\b(status|update|progress|track|where is|what happened|suivi|statut)\b/i;
+const CASE_WORDS = /\b(request|case|referral|complaint|demande|dossier|SIA-\d{4}-\d{6})\b/i;
+const HELP =
+  /\b(help me|i need help|need (some )?help|i want to (report|speak|talk|complain|file|see)|refer me|connect me|can someone|someone to talk|talk to someone|i need (someone|support|a counsell?or|a lawyer)|report (a|my|this|him|her)|aidez[- ]moi|j'ai besoin d'aide|je veux (signaler|parler|porter plainte))\b/i;
+
+function fakeClassify(input: string, context: string): ClassificationOutput {
+  let intent: Intent = 'question';
+  if (TRACK.test(input) && CASE_WORDS.test(input)) intent = 'track_status';
+  else if (HELP.test(input)) intent = 'request_help';
+
+  let category = 'none';
+  let best = 0;
+  for (const [, slug, description] of context.matchAll(CATEGORY_LINE)) {
+    const score = overlap(`${slug.replace(/-/g, ' ')} ${description}`, input);
+    if (score > best) {
+      best = score;
+      category = slug;
+    }
+  }
+  const urgency = /\b(danger|threat|weapon|tonight|immediately|emergency|menace|urgence)\b/i.test(input)
+    ? 'critical'
+    : /\b(urgent|asap|quickly|vite)\b/i.test(input)
+      ? 'high'
+      : 'medium';
+  return { category, urgency, intent };
+}
+
+function fakeSummary(input: string): SummaryOutput {
+  const flat = input.replace(/\s+/g, ' ').trim();
+  const first = sentences(flat)[0] ?? flat;
+  const title = first.length > 80 ? `${first.slice(0, 77).trimEnd()}...` : first;
+  const body = flat.length > 600 ? `${flat.slice(0, 597).trimEnd()}...` : flat;
+  return { title: title || 'Request for help', summary: `The student asks for help. In their words: ${body}` };
+}
+
+/**
+ * Extractive answer: the source that best matches the question, its two best-matching
+ * sentences, and a `[n]` citation. No matching source: "I don't know".
+ */
+function fakeAnswer(request: ProviderChatRequest): string {
+  const question = request.input;
+  let best: { n: string; text: string; score: number } | null = null;
+  for (const [, n, , text] of (request.context ?? '').matchAll(SOURCE_BLOCK)) {
+    const score = overlap(question, text);
+    if (score > 0 && (!best || score > best.score)) best = { n, text, score };
+  }
+  if (!best) return "I don't know: the documents I have don't answer this.";
+  const ranked = sentences(best.text)
+    .map((sentence, index) => ({ sentence, index, score: overlap(question, sentence) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, 2)
+    .sort((a, b) => a.index - b.index)
+    .map((item) => item.sentence);
+  return `${ranked.join(' ')} [${best.n}]`;
+}

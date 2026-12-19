@@ -28,6 +28,9 @@ export default defineConfig({
       SQS_QUEUE_URL_NOTIFICATIONS:
         process.env.SQS_QUEUE_URL_NOTIFICATIONS ?? 'http://127.0.0.1:9324/000000000000/sia-notifications-test',
       SQS_QUEUE_URL_JOBS: process.env.SQS_QUEUE_URL_JOBS ?? 'http://127.0.0.1:9324/000000000000/sia-jobs-test',
+      // The deterministic fake models (no key, no network); small vectors keep the index cheap.
+      LLM_PROVIDER: 'fake',
+      EMBEDDING_DIMENSIONS: '256',
       SMTP_URL: process.env.SMTP_URL ?? 'smtp://127.0.0.1:1025',
     },
     hookTimeout: 30_000,

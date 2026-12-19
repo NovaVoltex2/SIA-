@@ -51,6 +51,10 @@ export class RequestEntity {
   @Prop({ type: String })
   summary?: string;
 
+  /** Set when the assistant filed the request from a conversation (Phase 3). */
+  @Prop({ type: String })
+  conversationId?: string;
+
   @Prop({ type: String })
   assignedProviderId?: string;
 

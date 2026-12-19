@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
 import type { Env } from '../config/env.schema.js';
 import { WhatsAppTexts } from './whatsapp.texts.js';
 
@@ -31,7 +32,14 @@ export abstract class InboundMessageHandler {
   abstract handle(input: InboundMessageInput): Promise<InboundMessageResult>;
 }
 
-/** Until the agent exists: a fixed, safe bilingual acknowledgement pointing to the web app. */
+/**
+ * Token under which another module (the AI agent, src/agent) provides its handler. Looked up
+ * at call time, so this module doesn't depend on the agent and a process without it (or a
+ * test app that leaves it out) keeps the acknowledgement.
+ */
+export const INBOUND_MESSAGE_AGENT = 'INBOUND_MESSAGE_AGENT';
+
+/** Without the agent: a fixed, safe bilingual acknowledgement pointing to the web app. */
 @Injectable()
 export class AcknowledgeInboundMessageHandler extends InboundMessageHandler {
   private readonly webAppUrl?: string;
@@ -43,5 +51,29 @@ export class AcknowledgeInboundMessageHandler extends InboundMessageHandler {
 
   handle(): Promise<InboundMessageResult> {
     return Promise.resolve({ replies: [WhatsAppTexts.acknowledgement(this.webAppUrl)] });
+  }
+}
+
+/** The bound handler: the agent when one is provided in the process, else the acknowledgement. */
+@Injectable()
+export class DelegatingInboundMessageHandler extends InboundMessageHandler {
+  private agent: InboundMessageHandler | null | undefined;
+
+  constructor(
+    private readonly moduleRef: ModuleRef,
+    private readonly fallback: AcknowledgeInboundMessageHandler,
+  ) {
+    super();
+  }
+
+  handle(input: InboundMessageInput): Promise<InboundMessageResult> {
+    if (this.agent === undefined) {
+      try {
+        this.agent = this.moduleRef.get<InboundMessageHandler>(INBOUND_MESSAGE_AGENT, { strict: false });
+      } catch {
+        this.agent = null;
+      }
+    }
+    return (this.agent ?? this.fallback).handle(input);
   }
 }

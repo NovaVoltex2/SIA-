@@ -123,6 +123,33 @@ export const envSchema = z.object({
    */
   WUZAPI_WEBHOOK_HMAC_KEY: blankAsUnset(z.string().min(32, 'must be at least 32 characters')),
 
+  // ── AI (SIA Intelligence): Gemini in production, a deterministic fake elsewhere ──
+  /**
+   * `gemini` or `fake`. Unset: `fake` outside production. Production refuses to start unless it
+   * is `gemini` with a GEMINI_API_KEY (checked by src/llm/llm.config.ts at boot).
+   */
+  LLM_PROVIDER: blankAsUnset(z.enum(['gemini', 'fake'])),
+  /** Google AI Studio / Gemini API key (secret: Secrets Manager in production). */
+  GEMINI_API_KEY: blankAsUnset(z.string().min(1)),
+  GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  /** Vector size of the embeddings, and of the Atlas Vector Search index on knowledge_chunks. */
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().min(8).max(4096).default(768),
+  /** Each model call is aborted after this long. */
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+  /** Output tokens one call may produce. */
+  LLM_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8192).default(1024),
+  /** Estimated input tokens one call may send (retrieved context is trimmed to fit). */
+  LLM_MAX_INPUT_TOKENS: z.coerce.number().int().min(256).max(200_000).default(6000),
+  /** Estimated tokens (input + output) all calls of one chat turn may use together. */
+  LLM_TURN_TOKEN_BUDGET: z.coerce.number().int().min(512).max(1_000_000).default(20_000),
+  /**
+   * Minimum Atlas vectorSearchScore (cosine mapped to 0..1) for a chunk to count as relevant.
+   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini, 0.6 for the fake
+   * embeddings (llm.config.ts). Tune with `pnpm run eval:rag` on the real evaluation set.
+   */
+  RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),
+
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 

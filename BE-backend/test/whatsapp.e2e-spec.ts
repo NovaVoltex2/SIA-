@@ -221,12 +221,16 @@ describe('WhatsApp (e2e)', () => {
     await processed(reuseId);
     expect(sendsTo(reuseFrom).at(-1)!.body.Body).toMatch(/not valid or has expired/);
 
-    // A linked student's message goes to the handler (default: acknowledgement).
+    // A linked student's message goes to the handler: the assistant (AgentModule is loaded), in
+    // the student's single WhatsApp conversation. Its routing is covered by chat.e2e-spec.ts.
     const helloId = messageId();
+    const before = sendsTo(from).length;
     await deliver(messageEvent({ from, text: 'I need help with my scholarship', id: helloId })).expect(200);
     const helloRow = await processed(helloId);
     expect(helloRow.studentId).toBe(student.user.id);
-    expect(sendsTo(from).at(-1)!.body.Body).toMatch(/SIA has received your message/);
+    expect(sendsTo(from).length).toBeGreaterThan(before);
+    expect(sendsTo(from).at(-1)!.body.Body).not.toMatch(/now linked|SIA has received your message/);
+    expect(await db.collection('conversations').countDocuments({ studentId: student.user.id, channel: 'whatsapp' })).toBe(1);
 
     await t.app.get(AuditService).flush();
     const linked = await db.collection('audit_logs').findOne({ action: 'whatsapp.number_linked', actorId: student.user.id });
