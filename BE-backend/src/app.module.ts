@@ -19,6 +19,7 @@ import { observeEnabled, ObserveModule } from './observe.js';
 import { QueueModule } from './queue/queue.module.js';
 import { ResponseModule } from './response/response.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { UsersModule } from './users/users.module.js';
     InsightsModule,
     AuditModule,
     NotificationsModule,
+    WhatsAppModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.

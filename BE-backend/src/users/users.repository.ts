@@ -111,6 +111,38 @@ export class UsersRepository implements OnModuleInit {
     return rows.map((row) => row._id.toString());
   }
 
+  /** The active student linked to a WhatsApp number (src/whatsapp). */
+  async findByWhatsappWaId(waId: string): Promise<User | null> {
+    const row = await this.users
+      .findOne({ whatsappWaId: waId, status: 'active', roles: 'student' })
+      .lean<UserRow>();
+    return row ? toUser(row) : null;
+  }
+
+  /** The WhatsApp number linked to this account, if any (notifications). */
+  async findWhatsappWaId(userId: string): Promise<string | null> {
+    if (!isValidObjectId(userId)) return null;
+    const row = await this.users.findById(userId).select({ whatsappWaId: 1 }).lean<{ whatsappWaId?: string }>();
+    return row?.whatsappWaId ?? null;
+  }
+
+  /**
+   * Links a WhatsApp number to an account, moving it off any other account first (a number
+   * belongs to one account; the newest proof of possession wins). Replaces the account's
+   * previous number.
+   */
+  async linkWhatsappWaId(userId: string, waId: string): Promise<User | null> {
+    if (!isValidObjectId(userId)) return null;
+    await this.users.updateMany(
+      { whatsappWaId: waId, _id: { $ne: userId } },
+      { $unset: { whatsappWaId: 1 } },
+    );
+    const row = await this.users
+      .findByIdAndUpdate(userId, { $set: { whatsappWaId: waId } }, { new: true })
+      .lean<UserRow>();
+    return row ? toUser(row) : null;
+  }
+
   async countByRole(role: Role): Promise<number> {
     return this.users.countDocuments({ roles: role, status: 'active' });
   }

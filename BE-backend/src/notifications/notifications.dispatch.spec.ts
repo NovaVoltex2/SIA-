@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import type { QueueService } from '../queue/queue.service.js';
 import type { UsersRepository } from '../users/users.repository.js';
+import type { WhatsAppChannel } from '../whatsapp/whatsapp.channel.js';
 import { PermanentDeliveryError, type NotificationChannel } from './channels/channel.types.js';
 import type { SmsSender } from './channels/sms.channel.js';
 import { NotificationDelivery } from './notification-delivery.service.js';
@@ -13,7 +14,7 @@ import type {
 } from './notifications.repository.js';
 import { NotificationsService } from './notifications.service.js';
 
-function setup(prefs: NotificationPrefs[] = [], smsConfigured = false) {
+function setup(prefs: NotificationPrefs[] = [], smsConfigured = false, whatsappEnabled = false) {
   const inserted: NewNotification[] = [];
   const notifications = {
     insertMany: vi.fn(async (rows: NewNotification[]) => {
@@ -33,6 +34,7 @@ function setup(prefs: NotificationPrefs[] = [], smsConfigured = false) {
     queue as unknown as QueueService,
     { get: () => 10 } as unknown as ConfigService<Env, true>,
     sms,
+    { enabled: whatsappEnabled } as WhatsAppChannel,
   );
   return { service, inserted, queue };
 }
@@ -50,20 +52,25 @@ describe('NotificationsService.dispatch', () => {
     expect(queue.send).toHaveBeenCalledWith('notifications', 'notification.deliver', { notificationId: 'n1' });
   });
 
-  it('skips SMS without a provider or a phone, and WhatsApp until it exists', async () => {
+  it('skips SMS without a provider or a phone, and WhatsApp without a gateway', async () => {
     const prefs = { ...defaultPrefs('u1'), defaultChannels: ['sms', 'whatsapp'] as const };
     const unconfigured = setup([{ ...prefs, defaultChannels: [...prefs.defaultChannels], phone: '+237650000000' }]);
     await unconfigured.service.dispatch('u1', 'message.new', { ref: 'r' });
     expect(unconfigured.inserted.map((row) => [row.channel, row.status, row.lastError])).toEqual([
       ['in_app', 'sent', undefined],
       ['sms', 'skipped', 'sms not configured'],
-      ['whatsapp', 'skipped', 'whatsapp not available yet'],
+      ['whatsapp', 'skipped', 'whatsapp not configured'],
     ]);
     expect(unconfigured.queue.send).not.toHaveBeenCalled();
 
     const noPhone = setup([{ ...prefs, defaultChannels: ['sms'] }], true);
     await noPhone.service.dispatch('u1', 'message.new', { ref: 'r' });
     expect(noPhone.inserted[1]).toMatchObject({ channel: 'sms', status: 'skipped', lastError: 'no phone number' });
+
+    const whatsapp = setup([{ ...prefs, defaultChannels: ['whatsapp'] }], false, true);
+    await whatsapp.service.dispatch('u1', 'message.new', { ref: 'r' });
+    expect(whatsapp.inserted[1]).toMatchObject({ channel: 'whatsapp', status: 'pending' });
+    expect(whatsapp.queue.send).toHaveBeenCalledTimes(1);
   });
 
   it('holds external rows during quiet hours, without enqueueing them, unless critical', async () => {

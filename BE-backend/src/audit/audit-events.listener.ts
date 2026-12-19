@@ -11,6 +11,11 @@ import {
 } from '../response/response.events.js';
 import { FileEvents, type AttachmentEventPayload } from '../files/files.types.js';
 import type { User } from '../users/user.types.js';
+import {
+  WhatsAppEvents,
+  type WhatsAppLinkEventPayload,
+  type WhatsAppMessageEventPayload,
+} from '../whatsapp/whatsapp.types.js';
 import { AuditService } from './audit.service.js';
 import type { AuditInput, AuditMeta } from './audit.types.js';
 
@@ -46,6 +51,12 @@ export class AuditEventsListener implements OnModuleInit, OnModuleDestroy {
     }
     for (const name of Object.values(FileEvents)) {
       const listener = (payload: AttachmentEventPayload) => void this.audit.record(attachmentEntry(name, payload));
+      this.events.on(name, listener);
+      this.listeners.push([name, listener]);
+    }
+    for (const name of Object.values(WhatsAppEvents)) {
+      const listener = (payload: WhatsAppMessageEventPayload & WhatsAppLinkEventPayload) =>
+        void this.audit.record(whatsappEntry(name, payload));
       this.events.on(name, listener);
       this.listeners.push([name, listener]);
     }
@@ -209,4 +220,53 @@ export function attachmentEntry(name: string, payload: AttachmentEventPayload): 
     resourceId: payload.attachmentId,
     caseRef: payload.ref,
   };
+}
+
+/**
+ * WhatsApp messages in and out, number links and the session state (src/whatsapp). Ids and
+ * fixed words only: never the text, the phone number or the link code. Inbound messages and
+ * failed links have no signed-in actor (`system`: the gateway); a link is credited to the
+ * student who proved the code.
+ */
+export function whatsappEntry(
+  name: string,
+  payload: Partial<WhatsAppMessageEventPayload & WhatsAppLinkEventPayload>,
+): AuditInput {
+  switch (name) {
+    case WhatsAppEvents.messageReceived:
+    case WhatsAppEvents.messageSent:
+    case WhatsAppEvents.sendFailed:
+      return {
+        action: name,
+        outcome: name === WhatsAppEvents.sendFailed ? 'failure' : 'success',
+        actorId: 'system',
+        actorRoles: [],
+        resourceType: 'whatsapp_message',
+        ...(payload.messageId && { resourceId: payload.messageId }),
+        meta: {
+          ...(payload.studentId && { studentId: payload.studentId }),
+          ...(payload.kind && { kind: payload.kind }),
+          ...(payload.hasMedia !== undefined && { hasMedia: payload.hasMedia }),
+        },
+      };
+    case WhatsAppEvents.numberLinked:
+    case WhatsAppEvents.linkCodeIssued:
+      return {
+        action: name,
+        actorId: payload.userId ?? null,
+        resourceType: 'user',
+        ...(payload.userId && { resourceId: payload.userId }),
+      };
+    case WhatsAppEvents.linkFailed:
+      return {
+        action: name,
+        outcome: 'failure',
+        actorId: 'system',
+        actorRoles: [],
+        resourceType: 'user',
+        ...(payload.reason && { meta: { reason: payload.reason } }),
+      };
+    default:
+      return { action: name, outcome: 'failure', actorId: 'system', actorRoles: [], resourceType: 'whatsapp_session' };
+  }
 }

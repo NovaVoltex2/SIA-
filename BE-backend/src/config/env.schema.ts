@@ -110,6 +110,19 @@ export const envSchema = z.object({
   /** Registered alphanumeric sender id or short code; unset uses Africa's Talking's default. */
   AFRICASTALKING_SENDER_ID: blankAsUnset(z.string().min(1)),
 
+  // ── WhatsApp (MVP: self-hosted WuzAPI gateway; see docs/INFRASTRUCTURE_PLAN.md) ──
+  // All optional: without WUZAPI_URL and WUZAPI_USER_TOKEN the channel is disabled.
+  /** WuzAPI base URL, e.g. http://127.0.0.1:8088 locally, the EC2 private address in AWS. */
+  WUZAPI_URL: blankAsUnset(z.url()),
+  /** The SIA WuzAPI user's token (sent as the `Token` header). */
+  WUZAPI_USER_TOKEN: blankAsUnset(z.string().min(1)),
+  /**
+   * Key WuzAPI signs webhooks with (`x-hmac-signature`, hex HMAC-SHA256 of the raw body):
+   * the same value as WuzAPI's WUZAPI_GLOBAL_HMAC_KEY or the user's /session/hmac/config key.
+   * Without it, webhooks are refused in production and accepted with a warning otherwise.
+   */
+  WUZAPI_WEBHOOK_HMAC_KEY: blankAsUnset(z.string().min(32, 'must be at least 32 characters')),
+
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 
