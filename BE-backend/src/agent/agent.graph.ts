@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import type { MessageKind, ProviderSuggestion } from '../conversations/conversation.types.js';
 import type { Citation } from '../knowledge/retrieval.service.js';
 import type { ConsentScope } from '../response/response.types.js';
+import type { ChatTurn } from '../llm/llm.types.js';
 import type { Intent } from '../llm/tasks.js';
 import type { Urgency } from '../network/network.types.js';
 import type { ChatLanguage } from './language.js';
@@ -42,6 +43,11 @@ export interface TurnContext {
   messageId: string;
   /** Its text with personal data redacted. */
   text: string;
+  /**
+   * Earlier messages of the conversation, redacted like `text` (src/agent/history.ts), for the
+   * safety and classify steps. Picked from the stored conversation when the turn starts.
+   */
+  history?: ChatTurn[];
   language: ChatLanguage;
   /** The student's institution, to search its knowledge (and the shared documents). */
   institution?: string;

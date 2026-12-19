@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import {
   ChatModel,
+  type ChatTurn,
   type ChatResult,
   type ProviderChatRequest,
   type StructuredResult,
@@ -42,10 +43,10 @@ export class FakeChatModel extends ChatModel {
     let raw: unknown;
     switch (request.task) {
       case 'safety':
-        raw = fakeSafety(request.input);
+        raw = fakeSafety(request.input, request.history ?? []);
         break;
       case 'classify':
-        raw = fakeClassify(request.input, request.context ?? '');
+        raw = fakeClassify(request.input, request.context ?? '', request.history ?? []);
         break;
       case 'summary':
         raw = fakeSummary(request.input);
@@ -84,8 +85,25 @@ const CRISIS_HINTS = [
   /plus envie de vivre/i,
 ];
 
-function fakeSafety(input: string): SafetyOutput {
-  const crisis = CRISIS_HINTS.some((pattern) => pattern.test(input));
+/** A latest message that carries an earlier crisis forward ("tonight", "I'm going to do it"). */
+const FOLLOW_THROUGH =
+  /\b(tonight|right now|i'?m going to do it|i will do it|today is the day|ce soir|maintenant|je vais le faire|c'est (pour )?aujourd'hui)\b/i;
+
+/** Earlier student messages, most recent first. */
+const studentTurns = (history: ChatTurn[]) =>
+  history
+    .filter((turn) => turn.role === 'student')
+    .map((turn) => turn.content)
+    .reverse();
+
+/**
+ * Crisis when the latest message has crisis phrasing, or carries forward (FOLLOW_THROUGH) crisis
+ * phrasing from an earlier student message. Earlier crisis talk alone doesn't make every later
+ * message a crisis.
+ */
+function fakeSafety(input: string, history: ChatTurn[]): SafetyOutput {
+  const hinted = (text: string) => CRISIS_HINTS.some((pattern) => pattern.test(text));
+  const crisis = hinted(input) || (FOLLOW_THROUGH.test(input) && studentTurns(history).some(hinted));
   return { crisis, reason: crisis ? 'self_harm' : 'none' };
 }
 
@@ -94,18 +112,78 @@ const CASE_WORDS = /\b(request|case|referral|complaint|demande|dossier|SIA-\d{4}
 const HELP =
   /\b(help me|i need help|need (some )?help|i want to (report|speak|talk|complain|file|see)|refer me|connect me|can someone|someone to talk|talk to someone|i need (someone|support|a counsell?or|a lawyer)|report (a|my|this|him|her)|aidez[- ]moi|j'ai besoin d'aide|je veux (signaler|parler|porter plainte))\b/i;
 
-function fakeClassify(input: string, context: string): ClassificationOutput {
-  let intent: Intent = 'question';
-  if (TRACK.test(input) && CASE_WORDS.test(input)) intent = 'track_status';
-  else if (HELP.test(input)) intent = 'request_help';
+/**
+ * French words mapped to the English words of the category descriptions, so French messages
+ * find their category with the fake too (Gemini reads both languages).
+ */
+const FRENCH_WORDS: [RegExp, string][] = [
+  [/\bbourses?\b/, 'scholarship bursary'],
+  [/\bfrais\b/, 'fees'],
+  [/\b(logement|cite universitaire|chambre)s?\b/, 'housing hostel'],
+  [/\b(bailleur|proprietaire)s?\b/, 'landlord'],
+  [/\bexpuls/, 'eviction'],
+  [/\bharcel/, 'harassment'],
+  [/\b(examen|partiel)s?\b/, 'exams'],
+  [/\bnotes?\b/, 'marks'],
+  [/\binscri(ption|re)\b/, 'registration'],
+  [/\b(releve de notes|attestation|certificat)s?\b/, 'transcripts certificates'],
+  [/\bstages?\b/, 'internships'],
+  [/\b(malade|maladie|blesse)/, 'illness injury'],
+  [/\b(stresse?|angoisse|anxiete|deprime|depression)/, 'stress anxiety depression'],
+  [/\bhandicap/, 'disability accessibility'],
+  [/\bdiscrimin/, 'discrimination unfair treatment'],
+  [/\b(avocat|police|plainte)\b/, 'legal police'],
+  [/\bmenac/, 'threats'],
+];
 
+function withEnglishWords(text: string): string {
+  const plain = text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const extra = FRENCH_WORDS.filter(([pattern]) => pattern.test(plain)).map(([, words]) => words);
+  return extra.length ? `${text} ${extra.join(' ')}` : text;
+}
+
+/** The best category for `text` and its overlap score (0: none). */
+function bestCategory(text: string, context: string): { category: string; score: number } {
+  const words = withEnglishWords(text);
   let category = 'none';
   let best = 0;
   for (const [, slug, description] of context.matchAll(CATEGORY_LINE)) {
-    const score = overlap(`${slug.replace(/-/g, ' ')} ${description}`, input);
+    const score = overlap(`${slug.replace(/-/g, ' ')} ${description}`, words);
     if (score > best) {
       best = score;
       category = slug;
+    }
+  }
+  return { category, score: best };
+}
+
+function ownIntent(text: string, history: string[] = []): Intent | null {
+  if (TRACK.test(text) && (CASE_WORDS.test(text) || history.some((turn) => CASE_WORDS.test(turn)))) return 'track_status';
+  if (HELP.test(text)) return 'request_help';
+  return null;
+}
+
+/**
+ * Rules on the latest message first. With earlier student messages (`history`): a follow-up
+ * with no category of its own takes the most recent earlier one's; one with no intent of its own
+ * and no question mark keeps the previous message's request for help; "any update?" after a
+ * message naming a request is tracking it.
+ */
+function fakeClassify(input: string, context: string, history: ChatTurn[]): ClassificationOutput {
+  const earlier = studentTurns(history);
+  let intent: Intent = ownIntent(input, earlier.slice(0, 1)) ?? 'question';
+  if (intent === 'question' && !input.includes('?') && earlier.length && ownIntent(earlier[0]) === 'request_help') {
+    intent = 'request_help';
+  }
+
+  let { category } = bestCategory(input, context);
+  if (category === 'none') {
+    for (const turn of earlier) {
+      const found = bestCategory(turn, context);
+      if (found.score > 0) {
+        category = found.category;
+        break;
+      }
     }
   }
   const urgency = /\b(danger|threat|weapon|tonight|immediately|emergency|menace|urgence)\b/i.test(input)

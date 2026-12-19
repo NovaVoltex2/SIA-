@@ -1,5 +1,7 @@
 import { BaseCheckpointSaver } from '@langchain/langgraph';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env.schema.js';
 import type { Conversation, ConversationMessage, GenerationRecord } from '../conversations/conversation.types.js';
 import { ConversationsRepository } from '../conversations/conversations.repository.js';
 import type { AssistantApprovalInput, ConversationConsentInput } from '../conversations/conversations.schemas.js';
@@ -15,6 +17,7 @@ import { AgentToolsService } from './agent-tools.service.js';
 import { AGENT_CHECKPOINTER } from './agent.checkpointer.js';
 import { buildAgentGraph, type AgentGraph, type ConsentDecision, type Reply, type TurnContext } from './agent.graph.js';
 import { newTurnInput, runAgent, type RunResult } from './agent.runner.js';
+import { historySettings, selectHistory, type HistorySettings } from './history.js';
 import { detectLanguage, type ChatLanguage } from './language.js';
 import { PROMPT_VERSION } from './prompts.js';
 
@@ -50,6 +53,7 @@ export interface StartedTurn {
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);
   private readonly graph: AgentGraph;
+  private readonly history: HistorySettings;
 
   constructor(
     private readonly tools: AgentToolsService,
@@ -58,8 +62,10 @@ export class AgentService {
     private readonly requests: RequestsRepository,
     @Inject(AGENT_CHECKPOINTER) checkpointer: BaseCheckpointSaver,
     @Inject(LLM_SETTINGS) private readonly settings: LlmSettings,
+    config: ConfigService<Env, true>,
   ) {
     this.graph = buildAgentGraph(tools, checkpointer);
+    this.history = historySettings(config.get('AGENT_CLASSIFIER_HISTORY_TURNS', { infer: true }), settings);
   }
 
   /**
@@ -74,7 +80,9 @@ export class AgentService {
   private async beginTurn(user: User, owned: Conversation, content: string, attempts = 1): Promise<StartedTurn> {
     const conversation = await this.claim(owned.id, attempts);
     try {
-      const redaction = redactPii(content, { knownNames: knownNames(user) });
+      const names = { knownNames: knownNames(user) };
+      const history = await this.recentHistory(conversation.id, (text) => redactPii(text, names).text);
+      const redaction = redactPii(content, names);
       const studentMessage = await this.conversations.addMessage({
         conversationId: conversation.id,
         role: 'student',
@@ -87,6 +95,7 @@ export class AgentService {
         studentId: user.id,
         messageId: studentMessage.id,
         text: redaction.text,
+        ...(history.length > 0 && { history }),
         language: detectLanguage(content),
         ...(user.student?.institution && { institution: user.student.institution }),
         channel: conversation.channel,
@@ -96,6 +105,17 @@ export class AgentService {
       await this.conversations.releaseTurn(conversation.id);
       throw error;
     }
+  }
+
+  /**
+   * The conversation's last messages before this turn, redacted, for the safety and classify
+   * steps (AGENT_CLASSIFIER_HISTORY_TURNS, capped in tokens). Read before the new message is stored.
+   */
+  private async recentHistory(conversationId: string, redact: (text: string) => string) {
+    if (this.history.maxTurns <= 0) return [];
+    // Room for failures and consent replies, which are skipped, and for merged messages.
+    const recent = await this.conversations.listMessages(conversationId, this.history.maxTurns * 2 + 4);
+    return selectHistory(recent, this.history, redact);
   }
 
   /** Runs the turn and yields its events. The run finishes (and frees the turn) even if the client leaves. */

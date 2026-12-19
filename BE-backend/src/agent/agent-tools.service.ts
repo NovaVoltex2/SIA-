@@ -8,10 +8,10 @@ import { NO_ANSWER, RetrievalService } from '../knowledge/retrieval.service.js';
 import type { LlmCallOptions } from '../llm/llm.service.js';
 import { LlmService } from '../llm/llm.service.js';
 import type { LlmCallRecord } from '../llm/llm.types.js';
-import { classificationOutputSchema, safetyOutputSchema, summaryOutputSchema } from '../llm/tasks.js';
+import { summaryOutputSchema } from '../llm/tasks.js';
 import type { TokenBudget } from '../llm/token-budget.js';
 import { CategoriesRepository } from '../network/categories.repository.js';
-import { URGENCIES, type Category, type Urgency } from '../network/network.types.js';
+import type { Category } from '../network/network.types.js';
 import { ProvidersRepository } from '../network/providers.repository.js';
 import { CaseWorkflow } from '../response/case-workflow.service.js';
 import { ReferralsRepository } from '../response/referrals.repository.js';
@@ -21,8 +21,9 @@ import type { ConsentScope } from '../response/response.types.js';
 import type { AgentTools, CannedText, Classification, CreatedRequest, TurnContext } from './agent.graph.js';
 import { cannedText } from './canned-texts.js';
 import type { ChatLanguage } from './language.js';
-import { classifyRequest, safetyRequest, summaryRequest } from './prompts.js';
-import { detectCrisis, type SafetyVerdict } from './safety.js';
+import { checkSafety, classifyMessage } from './classification.js';
+import { summaryRequest } from './prompts.js';
+import type { SafetyVerdict } from './safety.js';
 
 /** Per-run limits and records, keyed by conversation (runs of one conversation are serialised). */
 export interface RunScope {
@@ -75,11 +76,8 @@ export class AgentToolsService implements AgentTools {
   }
 
   async safetyCheck(turn: TurnContext): Promise<SafetyVerdict> {
-    const rules = detectCrisis(turn.text);
-    if (rules.crisis) return rules;
     try {
-      const verdict = await this.llm.structured(safetyRequest(turn.text), safetyOutputSchema, this.options(turn));
-      return verdict.crisis ? { crisis: true, reason: verdict.reason, source: 'model' } : { crisis: false };
+      return await checkSafety(this.llm, { text: turn.text, history: turn.history }, this.options(turn));
     } catch (error) {
       // The rules already ran; a model failure must not block the student.
       this.logger.warn(`Safety model check failed: ${(error as Error).message}`);
@@ -121,20 +119,7 @@ export class AgentToolsService implements AgentTools {
 
   async classify(turn: TurnContext): Promise<Classification> {
     const categories = await this.categories.list({ activeOnly: true });
-    const result = await this.llm.structured(
-      classifyRequest(turn.text, categories),
-      classificationOutputSchema,
-      this.options(turn),
-    );
-    const category = categories.find((item) => item.slug === result.category);
-    return {
-      category: category?.slug ?? null,
-      ...(category && { categoryLabel: category.label }),
-      sensitive: !!category && category.sensitivity !== 'low',
-      // A category's default urgency is a floor, as for requests filed by hand.
-      urgency: category ? higher(result.urgency, category.defaultUrgency) : result.urgency,
-      intent: result.intent,
-    };
+    return classifyMessage(this.llm, { text: turn.text, history: turn.history }, categories, this.options(turn));
   }
 
   async answer(turn: TurnContext, onToken: (text: string) => void) {
@@ -241,6 +226,3 @@ export class AgentToolsService implements AgentTools {
   }
 }
 
-function higher(a: Urgency, b: Urgency): Urgency {
-  return URGENCIES.indexOf(a) >= URGENCIES.indexOf(b) ? a : b;
-}
