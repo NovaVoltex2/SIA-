@@ -3,7 +3,7 @@
 ## Where things stand
 
 The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written,
-tested and in PRs #1–#9, which are stacked (see [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md)).
+tested and in PRs #1–#9 and #11, which are stacked (see [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md)).
 Nothing has been merged; a maintainer reviews and merges every PR.
 
 To resume development: merge the PRs in order (or check out `feature/intelligence`, which
@@ -17,8 +17,6 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 ## Still to build (no human needed)
 
-- Follow-ups (Phase 4 step 4): scheduled reminders to students and providers on stale
-  referrals (`@nestjs/schedule` + the MongoDB lock store from #7).
 - A sweeper for WhatsApp messages whose job enqueue failed; alert admins on
   `whatsapp.session_lost`; an unlink route and admin re-pair endpoints.
 - Cleanup of never-confirmed uploads (sweeper or S3 lifecycle rule on `requests/`).
@@ -29,7 +27,7 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 Each item lists what it is, why it matters, the steps, what to provide, what it unlocks, and what can carry on meanwhile.
 
-### 1. Review and merge PRs #1–#9 (and #5, #10)
+### 1. Review and merge PRs #1–#9 and #11 (and #5, #10)
 - **Why:** agents never merge.
 - **Steps:** follow `PR_MERGE_ORDER.md`. Use merge commits or rebase-merge, and delete each branch after merging so the next PR retargets to `BE-develop`. Each PR's "For review" section lists the decisions to confirm.
 - **Unlocks:** a single `BE-develop` with every module.

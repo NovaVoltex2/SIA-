@@ -18,12 +18,13 @@ the next PR is built on, and that PR then shows conflicts.
 | 4 | [#4](https://github.com/NovaVoltex2/SIA-/pull/4) Insights: admin reports | `feature/insights` | `feature/files` | #3 | Open, CI green |
 | 5 | [#6](https://github.com/NovaVoltex2/SIA-/pull/6) Audit trail | `feature/audit` | `feature/insights` | #4 | Open, CI green |
 | 6 | [#7](https://github.com/NovaVoltex2/SIA-/pull/7) SQS queue, worker, notifications | `feature/notifications` | `feature/audit` | #6 | Open, CI green |
-| 7 | [#8](https://github.com/NovaVoltex2/SIA-/pull/8) WhatsApp MVP (WuzAPI) | `feature/whatsapp` | `feature/notifications` | #7 | Open |
-| 8 | [#9](https://github.com/NovaVoltex2/SIA-/pull/9) SIA Intelligence: LLM, knowledge base, LangGraph agent, chat | `feature/intelligence` | `feature/whatsapp` | #8 | Open |
+| 7 | [#8](https://github.com/NovaVoltex2/SIA-/pull/8) WhatsApp MVP (WuzAPI) | `feature/whatsapp` | `feature/notifications` | #7 | Open, CI green |
+| 8 | [#9](https://github.com/NovaVoltex2/SIA-/pull/9) SIA Intelligence: LLM, knowledge base, LangGraph agent, chat | `feature/intelligence` | `feature/whatsapp` | #8 | Open, CI green |
+| 9 | [#11](https://github.com/NovaVoltex2/SIA-/pull/11) Follow-ups: reminders, SLA escalation, staff check-ins | `feature/follow-ups` | `feature/intelligence` | #9 | Open |
 | – | [#5](https://github.com/NovaVoltex2/SIA-/pull/5) Terraform, deploy workflow, Trivy scans | `feature/terraform` | `feature/aws-emulation` | #2 only | Open, CI green. Independent of #3 to #6: merge any time after #2 |
 | – | This PR: project tracking docs | `docs/project-tracking` | `BE-develop` | – | Docs only; merge any time |
 
-Status is as of 2026-12-18; check each PR for current CI.
+Status is as of 2026-12-19. On 2026-12-19 #7 and #8 gained a fix for their scheduled jobs (`Locks.acquire` instead of `@OnOneInstance`), and #8 and #9 were rebased onto it; check each PR for current CI.
 
 ## Before each merge
 

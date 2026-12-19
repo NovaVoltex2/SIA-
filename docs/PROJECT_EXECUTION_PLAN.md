@@ -39,7 +39,7 @@ Built and tested without a Gemini key; real answers need `GEMINI_API_KEY` ⛔, a
 | SQS queue service + worker | 🔵 #7 |
 | Notifications: in-app/SSE, email (SES SMTP), SMS (Africa's Talking adapter), preferences | 🔵 #7 (SMS live sending ⛔ API key) |
 | WhatsApp MVP via WuzAPI | 🔵 #8 (phone pairing ⛔) |
-| Follow-ups (scheduler + locks) | ⬜ |
+| Follow-ups (scheduler + locks) | 🔵 #11 |
 
 ## Phase 5: cloud and security
 | Step | Status |

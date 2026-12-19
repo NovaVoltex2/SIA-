@@ -11,9 +11,10 @@ gate, stacked the branches, resolved conflicts and opened the PRs.
 | Files / attachments | Backend agent | `feature/files` | #3 | 56 unit, 94 e2e |
 | Insights v1 | Backend agent | `feature/insights` | #4 | 58 unit, 92 e2e; with files: 75 unit, 104 e2e |
 | Audit trail | Security/backend agent | `feature/audit` | #6 | Stack: 94 unit, 110 e2e (+ attachment audit mapping by orchestrator) |
-| Queue, worker, notifications | Integration agent | `feature/notifications` | #7 | 126 unit; local e2e disturbed by load, CI green; lock-test fix by orchestrator |
-| WhatsApp (WuzAPI) | Integration agent | `feature/whatsapp` | #8 | 189 unit, 142 e2e |
-| SIA Intelligence (Phase 3) | AI agent | `feature/intelligence` | #9 | 272 unit, 151 e2e, `eval:rag` 10/10 (fake models) |
+| Queue, worker, notifications | Integration agent | `feature/notifications` | #7 | 129 unit; local e2e disturbed by load, CI green; lock-test fix and sweeper lock fix by orchestrator |
+| WhatsApp (WuzAPI) | Integration agent | `feature/whatsapp` | #8 | 196 unit, 142 e2e; session monitor lock fix by orchestrator |
+| SIA Intelligence (Phase 3) | AI agent | `feature/intelligence` | #9 | 279 unit, 151 e2e, `eval:rag` 10/10 (fake models) |
+| Follow-ups (Phase 4 step 4) | Backend agent | `feature/follow-ups` | #11 | 295 unit, 158 e2e; worker run 140 s without lock errors (orchestrator) |
 | Terraform, deploy workflow, Trivy | Orchestrator (DevOps) | `feature/terraform` | #5 | fmt/validate/tflint clean; Trivy fs 0; image 22 HIGH → 0 after Dockerfile fix; container smoke test |
 | Tracking docs | Orchestrator (Docs) | `docs/project-tracking` | #10 | – |
 
