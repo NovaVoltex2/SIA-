@@ -15,6 +15,16 @@ describe('attachmentEntry', () => {
     });
   });
 
+  it('credits an expired upload to the system, with no roles', () => {
+    expect(attachmentEntry(FileEvents.attachmentExpired, { ...payload, actorId: 'system' })).toMatchObject({
+      action: 'attachment.expired',
+      outcome: 'success',
+      actorId: 'system',
+      actorRoles: [],
+      resourceId: 'a1',
+    });
+  });
+
   it('marks a rejected upload as a failure', () => {
     expect(attachmentEntry(FileEvents.attachmentRejected, payload).outcome).toBe('failure');
   });

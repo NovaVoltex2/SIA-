@@ -50,6 +50,11 @@ export class UsersRepository implements OnModuleInit {
     return row ? toUser(row) : null;
   }
 
+  /** Whether an account (of any status) uses this email. */
+  async emailTaken(email: string): Promise<boolean> {
+    return (await this.users.exists({ email: normalizeEmail(email) })) !== null;
+  }
+
   /** For sign-in only: the user together with their hash. */
   async findCredentials(
     email: string,

@@ -66,8 +66,8 @@ export class UsersService {
     return updated;
   }
 
-  /** Provider staff belong to a provider: it must exist and not be archived. */
-  private async assertProviderLink(roles: readonly Role[], providerId?: string) {
+  /** Provider staff belong to a provider: it must exist and not be archived. Also used by invites. */
+  async assertProviderLink(roles: readonly Role[], providerId?: string) {
     if (roles.includes('provider') && !providerId) {
       throw new BadRequestException('providerId is required for the provider role');
     }

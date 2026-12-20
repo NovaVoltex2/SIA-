@@ -80,7 +80,7 @@ export class AttachmentsRepository implements OnModuleInit {
     id: string,
     from: readonly AttachmentStatus[],
     to: AttachmentStatus,
-    set: Partial<Pick<AttachmentEntity, 'rejectedReason' | 'readyAt' | 'deletedAt'>> = {},
+    set: Partial<Pick<AttachmentEntity, 'rejectedReason' | 'readyAt' | 'deletedAt' | 'expiredAt'>> = {},
   ): Promise<Attachment | null> {
     const row = await this.attachments
       .findOneAndUpdate(
@@ -90,6 +90,29 @@ export class AttachmentsRepository implements OnModuleInit {
       )
       .lean<AttachmentRow>();
     return row ? this.toAttachment(row) : null;
+  }
+
+  /**
+   * Cleanup work, oldest first, at most `limit`: uploads still `pending` that were created before
+   * `before`, and `expired` ones whose object delete hasn't succeeded yet.
+   */
+  async findExpirable(before: Date, limit: number): Promise<Attachment[]> {
+    const rows = await this.attachments
+      .find({
+        $or: [
+          { status: 'pending', createdAt: { $lt: before } },
+          { status: 'expired', objectPurgedAt: { $exists: false } },
+        ],
+      })
+      .sort({ createdAt: 1 })
+      .limit(limit)
+      .lean<AttachmentRow[]>();
+    return rows.map((row) => this.toAttachment(row));
+  }
+
+  /** Records that an expired upload's object is gone. */
+  async markObjectPurged(id: string, at = new Date()) {
+    await this.attachments.updateOne({ _id: id, status: 'expired' }, { $set: { objectPurgedAt: at } });
   }
 
   private toAttachment(row: AttachmentRow): Attachment {
@@ -109,6 +132,7 @@ export class AttachmentsRepository implements OnModuleInit {
     if (row.rejectedReason) attachment.rejectedReason = row.rejectedReason;
     if (row.readyAt) attachment.readyAt = row.readyAt;
     if (row.deletedAt) attachment.deletedAt = row.deletedAt;
+    if (row.expiredAt) attachment.expiredAt = row.expiredAt;
     return attachment;
   }
 }
