@@ -1,6 +1,6 @@
 import { FakeChatModel } from './fake-chat.model.js';
 import { FakeEmbeddingModel } from './fake-embedding.model.js';
-import type { ProviderChatRequest } from './llm.types.js';
+import type { ChatTurn, ProviderChatRequest } from './llm.types.js';
 import { classificationOutputSchema, safetyOutputSchema, summaryOutputSchema } from './tasks.js';
 
 const cosine = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + value * b[i], 0);
@@ -79,6 +79,71 @@ describe('FakeChatModel', () => {
     expect(crisis.value.crisis).toBe(true);
     const calm = await model.generateStructured(request({ task: 'safety', input: 'Where is the library?' }), safetyOutputSchema);
     expect(calm.value.crisis).toBe(false);
+  });
+
+  describe('with conversation history', () => {
+    const context = [
+      'Categories:',
+      '- housing: Housing and accommodation. Hostels, landlords, eviction, living conditions.',
+      '- financial: Fees and financial aid. Fees, scholarships, bursaries, financial hardship.',
+    ].join('\n');
+    const classify = async (input: string, history: ChatTurn[] = []) =>
+      (await model.generateStructured(request({ task: 'classify', context, input, history }), classificationOutputSchema)).value;
+    const safety = async (input: string, history: ChatTurn[] = []) =>
+      (await model.generateStructured(request({ task: 'safety', input, history }), safetyOutputSchema)).value;
+
+    it('takes the category of an earlier student message when the latest has none', async () => {
+      const history: ChatTurn[] = [
+        { role: 'student', content: "It's about my scholarship." },
+        { role: 'assistant', content: 'What is happening with it?' },
+      ];
+      expect((await classify("They still haven't paid.")).category).toBe('none');
+      expect((await classify("They still haven't paid.", history)).category).toBe('financial');
+      // Its own category wins.
+      expect((await classify('And my landlord wants to evict me.', history)).category).toBe('housing');
+      // Assistant turns don't count.
+      expect((await classify("They still haven't paid.", [{ role: 'assistant', content: 'Scholarships?' }])).category).toBe('none');
+    });
+
+    it('keeps a request for help across a follow-up, unless the follow-up asks a question', async () => {
+      const history: ChatTurn[] = [
+        { role: 'student', content: 'I need help please.' },
+        { role: 'assistant', content: 'What is it about?' },
+      ];
+      expect(await classify('It is about my landlord.')).toMatchObject({ category: 'housing', intent: 'question' });
+      expect(await classify('It is about my landlord.', history)).toMatchObject({ category: 'housing', intent: 'request_help' });
+      expect((await classify('Where is the housing office?', history)).intent).toBe('question');
+    });
+
+    it('reads "any update?" after a message naming a request as tracking it', async () => {
+      expect((await classify('Any update?')).intent).toBe('question');
+      expect((await classify('Any update?', [{ role: 'student', content: 'I filed a complaint last week.' }])).intent).toBe('track_status');
+    });
+
+    it('flags a message carrying an earlier crisis forward, but not every message after crisis talk', async () => {
+      const history: ChatTurn[] = [{ role: 'student', content: 'Everyone would be better off without me.' }];
+      expect((await safety("I'm going to do it tonight.")).crisis).toBe(false);
+      expect((await safety("I'm going to do it tonight.", history)).crisis).toBe(true);
+      expect((await safety('Where is the library?', history)).crisis).toBe(false);
+    });
+
+    it('drafts the summary from the student\'s earlier messages too, not the assistant\'s', async () => {
+      const history: ChatTurn[] = [
+        { role: 'student', content: 'My landlord kept my deposit of 50000 FCFA.' },
+        { role: 'assistant', content: 'Which service should I contact?' },
+      ];
+      const { value } = await model.generateStructured(
+        request({ task: 'summary', input: 'It is about my landlord.', history }),
+        summaryOutputSchema,
+      );
+      expect(value.title).toBe('It is about my landlord.');
+      expect(value.summary).toBe('The student asks for help. In their words: My landlord kept my deposit of 50000 FCFA. It is about my landlord.');
+    });
+
+    it('finds French messages\' categories', async () => {
+      expect((await classify('Quand est la date limite pour les bourses ?')).category).toBe('financial');
+      expect((await classify('Mon propriétaire veut m\'expulser.')).category).toBe('housing');
+    });
   });
 
   it('answers from the best matching source with a citation, or says it does not know', async () => {

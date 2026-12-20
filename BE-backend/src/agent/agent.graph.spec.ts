@@ -1,6 +1,16 @@
 import { MemorySaver } from '@langchain/langgraph';
 import { buildAgentGraph, type AgentTools, type Classification, type TurnContext } from './agent.graph.js';
 import { newTurnInput, runAgent } from './agent.runner.js';
+import { FakeChatModel } from '../llm/fake-chat.model.js';
+import { FakeEmbeddingModel } from '../llm/fake-embedding.model.js';
+import type { LlmSettings } from '../llm/llm.config.js';
+import { LlmService } from '../llm/llm.service.js';
+import type { Category } from '../network/network.types.js';
+import { redactPii } from '../llm/redaction.js';
+import { summaryOutputSchema } from '../llm/tasks.js';
+import { checkSafety, classifyMessage } from './classification.js';
+import { summaryRequest } from './prompts.js';
+import { historySettings, selectHistory } from './history.js';
 
 function fakeTools(over: Partial<Classification> = {}, crisis = false) {
   const calls: string[] = [];
@@ -128,5 +138,118 @@ describe('agent graph routing', () => {
     const rejected = await runAgent(graph, id, { resume: { decision: 'reject', staffId: 'o1' } });
     expect(rejected.reply).toMatchObject({ kind: 'request_not_shared' });
     expect(calls).toEqual(['create:p1', 'follow_up:SIA-2026-000003', 'cancel:o1']);
+  });
+});
+
+describe('agent graph with conversation history', () => {
+  const settings: LlmSettings = {
+    provider: 'fake',
+    chatModel: 'sia-fake-chat-1',
+    embeddingModel: 'sia-fake-embedding-1',
+    dimensions: 64,
+    timeoutMs: 5000,
+    maxOutputTokens: 256,
+    maxInputTokens: 6000,
+    turnTokenBudget: 20_000,
+    ragMinScore: 0.6,
+  };
+  const now = new Date();
+  const categories: Category[] = [
+    { slug: 'housing', label: 'Housing', description: 'Hostels, landlords, eviction.', sensitivity: 'low', defaultUrgency: 'low', active: true, createdAt: now, updatedAt: now },
+  ];
+
+  /** The graph's stubs, but safety and classify are the real steps on the fake model. */
+  function withRealClassifier() {
+    const llm = new LlmService(new FakeChatModel(), new FakeEmbeddingModel(64), settings);
+    const { tools } = fakeTools();
+    const seen: TurnContext[] = [];
+    tools.safetyCheck = (current) => checkSafety(llm, { text: current.text, history: current.history });
+    tools.classify = (current) => {
+      seen.push(current);
+      return classifyMessage(llm, { text: current.text, history: current.history }, categories);
+    };
+    return { tools, seen };
+  }
+
+  it('classifies a second turn with the first one', async () => {
+    const { tools, seen } = withRealClassifier();
+    const graph = buildAgentGraph(tools, new MemorySaver());
+    const id = nextThread();
+
+    const first = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm1', text: 'I need help please.' }));
+    expect(first.reply).toMatchObject({ kind: 'clarify' });
+
+    // AgentService builds `history` from the stored conversation (redacted) when the turn starts.
+    const history = selectHistory(
+      [
+        { role: 'student', kind: 'text', content: 'I need help please.' },
+        { role: 'assistant', kind: 'clarify', content: first.reply!.text },
+      ],
+      historySettings(6, settings),
+      (text) => text,
+    );
+    const second = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm2', text: 'It is about my landlord.', history }));
+    expect(seen.at(-1)?.history).toEqual(history);
+    expect(second.reply).toMatchObject({ kind: 'consent_request', waitingFor: 'consent' });
+    expect(second.waiting).toMatchObject({ type: 'consent', category: 'housing' });
+
+    // The same message with no history is a question, answered from knowledge.
+    const alone = await runAgent(graph, nextThread(), newTurnInput({ ...turn, messageId: 'm3', text: 'It is about my landlord.' }));
+    expect(alone.reply).toMatchObject({ kind: 'answer' });
+  });
+
+  it('routes a follow-up that carries an earlier crisis forward to crisis guidance', async () => {
+    const { tools } = withRealClassifier();
+    const graph = buildAgentGraph(tools, new MemorySaver());
+    const text = "I'm going to do it tonight.";
+    const history = [{ role: 'student' as const, content: 'Everyone would be better off without me.' }];
+    expect((await runAgent(graph, nextThread(), newTurnInput({ ...turn, text }))).reply?.kind).not.toBe('crisis');
+    expect((await runAgent(graph, nextThread(), newTurnInput({ ...turn, text, history }))).reply).toMatchObject({ kind: 'crisis' });
+  });
+  it('drafts the summary of a two-turn request from both turns, redacted', async () => {
+    const llm = new LlmService(new FakeChatModel(), new FakeEmbeddingModel(64), settings);
+    const { tools, calls } = fakeTools();
+    const drafts: string[] = [];
+    tools.safetyCheck = (current) => checkSafety(llm, { text: current.text, history: current.history });
+    tools.classify = (current) => classifyMessage(llm, { text: current.text, history: current.history }, categories);
+    tools.createRequest = async (current, input) => {
+      const draft = await llm.structured(
+        summaryRequest(current.text, input.classification.categoryLabel!, current.history),
+        summaryOutputSchema,
+      );
+      drafts.push(draft.summary);
+      calls.push(`create:${input.providerId}`);
+      return { ref: 'SIA-2026-000009', requestId: 'r9', referralId: 'f9', providerName: 'Housing Office' };
+    };
+    const checkpointer = new MemorySaver();
+    const graph = buildAgentGraph(tools, checkpointer);
+    const id = nextThread();
+    // As AgentService does: the turn's text and its history are redacted before the graph sees them.
+    const redact = (text: string) => redactPii(text, { knownNames: ['Ama Fon'] }).text;
+    const said = 'I need help please. My deposit of 50000 FCFA was kept. I am Ama, email me at ama.fon@example.cm.';
+
+    const first = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm1', text: redact(said) }));
+    expect(first.reply).toMatchObject({ kind: 'clarify' });
+    const history = selectHistory(
+      [
+        { role: 'student', kind: 'text', content: said },
+        { role: 'assistant', kind: 'clarify', content: first.reply!.text },
+      ],
+      historySettings(6, settings),
+      redact,
+    );
+    const offered = await runAgent(graph, id, newTurnInput({ ...turn, messageId: 'm2', text: redact('It is about my landlord.'), history }));
+    expect(offered.waiting).toMatchObject({ type: 'consent', category: 'housing' });
+    const done = await runAgent(graph, id, { resume: { decision: 'accept', providerId: 'p1' } });
+    expect(done.reply).toMatchObject({ kind: 'request_shared' });
+
+    // Turn 1's facts are in the summary; the email and name are not (nor in the checkpoints).
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toContain('My deposit of 50000 FCFA was kept.');
+    expect(drafts[0]).toContain('It is about my landlord.');
+    expect(drafts[0]).not.toMatch(/ama\.fon@example\.cm|Ama/);
+    const saved = JSON.stringify(await graph.getState({ configurable: { thread_id: id } }));
+    expect(saved).toContain('50000 FCFA');
+    expect(saved).not.toMatch(/ama\.fon@example\.cm|Ama/);
   });
 });
