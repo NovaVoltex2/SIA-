@@ -15,6 +15,10 @@ gate, stacked the branches, resolved conflicts and opened the PRs.
 | WhatsApp (WuzAPI) | Integration agent | `feature/whatsapp` | #8 | 196 unit, 142 e2e; session monitor lock fix by orchestrator |
 | SIA Intelligence (Phase 3) | AI agent | `feature/intelligence` | #9 | 279 unit, 151 e2e, `eval:rag` 10/10 (fake models) |
 | Follow-ups (Phase 4 step 4) | Backend agent | `feature/follow-ups` | #11 | 295 unit, 158 e2e; worker run 140 s without lock errors (orchestrator) |
+| Upload cleanup + staff invites | Backend agent | `feature/invites-cleanup` | #12 | Stack top: 347 unit, 177 e2e |
+| WhatsApp operations | Integration agent | `feature/whatsapp-ops` | #13 | Stack top: 347 unit, 177 e2e |
+| Classifier context + `eval:classify` | AI agent | `feature/classifier-context` | #14 | Stack top: 347 unit, 177 e2e; eval on fake model 95.7% category, 100% crisis recall |
+| Authorization matrix + k6 load tests | QA agent | `feature/load-authz-tests` | #15 | 347 unit, 177 e2e; matrix rows for #12/#13 routes by orchestrator; local load smoke p95 113–209 ms |
 | Terraform, deploy workflow, Trivy | Orchestrator (DevOps) | `feature/terraform` | #5 | fmt/validate/tflint clean; Trivy fs 0; image 22 HIGH → 0 after Dockerfile fix; container smoke test |
 | Tracking docs | Orchestrator (Docs) | `docs/project-tracking` | #10 | – |
 

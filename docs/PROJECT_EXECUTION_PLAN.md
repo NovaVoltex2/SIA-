@@ -40,6 +40,7 @@ Built and tested without a Gemini key; real answers need `GEMINI_API_KEY` ⛔, a
 | Notifications: in-app/SSE, email (SES SMTP), SMS (Africa's Talking adapter), preferences | 🔵 #7 (SMS live sending ⛔ API key) |
 | WhatsApp MVP via WuzAPI | 🔵 #8 (phone pairing ⛔) |
 | Follow-ups (scheduler + locks) | 🔵 #11 |
+| WhatsApp operations (sweeper, session alerts, unlink, re-pair, rate limits) | 🔵 #13 |
 
 ## Phase 5: cloud and security
 | Step | Status |
@@ -49,8 +50,8 @@ Built and tested without a Gemini key; real answers need `GEMINI_API_KEY` ⛔, a
 | Trivy dependency and image scans in CI | 🔵 #5 |
 | SonarCloud, Dependabot, branch protection | ⛔ repository settings / tokens |
 
-## Phase 6: testing and evaluation ⬜
-Load tests, a 50-question RAG evaluation set (needs real institutional Q&A ⛔), usability testing.
+## Phase 6: testing and evaluation 🟡
+Authorization matrix over every route and k6 load tests: 🔵 #15 (staging run ⛔ staging). Classifier evaluation `eval:classify`: 🔵 #14 (synthetic set; real set ⛔). Still open: a 50-question RAG evaluation set (needs real institutional Q&A ⛔), usability testing.
 
 ## Phase 7: WhatsApp Cloud API ⛔
 Needs a Meta Business account and a verified number.
