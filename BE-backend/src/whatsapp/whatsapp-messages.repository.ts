@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
+import { isValidObjectId, Model, type QueryFilter } from 'mongoose';
 import { FieldEncryptionService } from '../common/encryption/field-encryption.service.js';
 import { WhatsAppMessageEntity } from './whatsapp.schema.js';
 import {
@@ -110,6 +110,50 @@ export class WhatsAppMessagesRepository implements OnModuleInit {
     return row ? this.toMessage(row) : null;
   }
 
+  /**
+   * Inbound messages the sweeper should enqueue again (see `inboundSweepFilter`), oldest first,
+   * with how many times each was already swept.
+   */
+  async findUnprocessed(
+    cutoff: Date,
+    limit: number,
+    now = new Date(),
+  ): Promise<{ id: string; sweepCount: number }[]> {
+    const rows = await this.messages
+      .find(inboundSweepFilter(cutoff, now))
+      .sort({ createdAt: 1 })
+      .limit(limit)
+      .select({ _id: 1, sweepCount: 1 })
+      .lean<{ _id: { toString(): string }; sweepCount?: number }[]>();
+    return rows.map((row) => ({ id: row._id.toString(), sweepCount: row.sweepCount ?? 0 }));
+  }
+
+  /**
+   * Counts one sweep of the message, conditionally on it still being unprocessed and on the
+   * count it was read with (so two sweepers can't both count it). False when it moved on.
+   */
+  async recordSweep(id: string, seenCount: number, now = new Date()): Promise<boolean> {
+    const result = await this.messages.updateOne(
+      {
+        _id: id,
+        direction: 'inbound',
+        status: { $in: ['received', 'processing'] },
+        ...(seenCount ? { sweepCount: seenCount } : { sweepCount: { $exists: false } }),
+      },
+      { $set: { sweepCount: seenCount + 1, lastSweptAt: now } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  /** Gives up on a message the sweeper re-enqueued too often (only while still unprocessed). */
+  async failUnprocessed(id: string): Promise<boolean> {
+    const result = await this.messages.updateOne(
+      { _id: id, direction: 'inbound', status: { $in: ['received', 'processing'] } },
+      { $set: { status: 'failed', processedAt: new Date() } },
+    );
+    return result.modifiedCount === 1;
+  }
+
   /** Gives a claimed message back (its job failed and will be retried). */
   async releaseInbound(id: string): Promise<void> {
     await this.messages.updateOne({ _id: id, status: 'processing' }, { $set: { status: 'received' } });
@@ -185,6 +229,32 @@ export class WhatsAppMessagesRepository implements OnModuleInit {
 }
 
 const context = (waMessageId: string) => `whatsapp:${waMessageId}`;
+
+/**
+ * What the inbound sweeper picks up: inbound messages still `received` (never enqueued, or the
+ * job was lost) or `processing` under a stale claim (a crashed worker), that have waited since
+ * before `cutoff`: created then and never swept, or last swept then (each sweep restarts the
+ * wait, so a re-enqueued job gets its full chance before the next one).
+ */
+export function inboundSweepFilter(cutoff: Date, now = new Date()): QueryFilter<WhatsAppMessageEntity> {
+  return {
+    direction: 'inbound',
+    $and: [
+      {
+        $or: [
+          { status: 'received' },
+          { status: 'processing', claimedAt: { $lt: new Date(now.getTime() - CLAIM_STALE_MS) } },
+        ],
+      },
+      {
+        $or: [
+          { lastSweptAt: { $exists: false }, createdAt: { $lt: cutoff } },
+          { lastSweptAt: { $lt: cutoff } },
+        ],
+      },
+    ],
+  };
+}
 
 function isDuplicateKey(error: unknown) {
   return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;

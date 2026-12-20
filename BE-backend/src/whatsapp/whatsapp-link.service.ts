@@ -67,6 +67,22 @@ export class WhatsAppLinkService {
     return { outcome: 'linked', userId: user.id };
   }
 
+  /** Whether the student has a number linked (never which one). */
+  async isLinked(userId: string): Promise<boolean> {
+    return (await this.users.findWhatsappWaId(userId)) !== null;
+  }
+
+  /**
+   * Removes the student's number: SIA stops answering it as them and WhatsApp notifications
+   * become `skipped`. Their conversations, requests and messages stay. Idempotent; the event
+   * (audited) is emitted only when a number was removed.
+   */
+  async unlink(userId: string): Promise<boolean> {
+    const removed = await this.users.unlinkWhatsappWaId(userId);
+    if (removed) this.emit(WhatsAppEvents.numberUnlinked, { userId });
+    return removed;
+  }
+
   private emit(name: string, payload: WhatsAppLinkEventPayload) {
     try {
       this.events.emit(name, payload);

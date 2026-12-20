@@ -3,14 +3,18 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Locks } from '@nestjs/locks';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { WhatsAppChannel } from './whatsapp.channel.js';
-import { WhatsAppEvents, type WhatsAppSessionLostPayload } from './whatsapp.types.js';
+import {
+  WhatsAppEvents,
+  type WhatsAppSessionLostPayload,
+  type WhatsAppSessionRestoredPayload,
+} from './whatsapp.types.js';
 
 export const WHATSAPP_SESSION_LOCK = 'whatsapp:session-check';
 
 /**
  * Checks every minute that SIA's number is still paired (plan §5.1 step 5). When it isn't (or
  * the gateway doesn't answer), logs an error and emits `whatsapp.session_lost` once per outage,
- * for notifications to alert the admins; recovery is logged. Runs in the worker, on one
+ * for notifications to alert the admins; recovery is logged and emits `whatsapp.session_restored`. Runs in the worker, on one
  * instance at a time (`Locks.acquire()`, not `@OnOneInstance()`: with the Observe instrument and
  * no Observe keys, decorated jobs are called on a proxy `@nestjs/locks` didn't register and
  * throw). Skipped when the channel is disabled.
@@ -52,8 +56,11 @@ export class WhatsAppSessionMonitor {
     }
 
     if (status.loggedIn) {
-      if (this.lost) this.logger.log('WhatsApp session restored');
-      this.lost = false;
+      if (this.lost) {
+        this.logger.log('WhatsApp session restored');
+        this.lost = false;
+        this.emit(WhatsAppEvents.sessionRestored, { at: new Date() } satisfies WhatsAppSessionRestoredPayload);
+      }
       return;
     }
     if (this.lost) return;
@@ -63,11 +70,14 @@ export class WhatsAppSessionMonitor {
         ? 'WhatsApp session lost: the number must be paired again by QR (docs/INFRASTRUCTURE_PLAN.md)'
         : 'WhatsApp session unknown: the gateway is unreachable',
     );
-    const payload: WhatsAppSessionLostPayload = { ...status, at: new Date() };
+    this.emit(WhatsAppEvents.sessionLost, { ...status, at: new Date() } satisfies WhatsAppSessionLostPayload);
+  }
+
+  private emit(name: string, payload: WhatsAppSessionLostPayload | WhatsAppSessionRestoredPayload) {
     try {
-      this.events.emit(WhatsAppEvents.sessionLost, payload);
+      this.events.emit(name, payload);
     } catch (error) {
-      this.logger.error('Listener for whatsapp.session_lost failed', error as Error);
+      this.logger.error(`Listener for ${name} failed`, error as Error);
     }
   }
 }

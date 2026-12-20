@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { ResponseEvents, type ResponseEventPayload } from '../response/response.events.js';
 import { UsersRepository } from '../users/users.repository.js';
+import { WhatsAppEvents } from '../whatsapp/whatsapp.types.js';
 import { priorityFromUrgency, type Priority, type TemplateKey } from './notification.types.js';
 import { NotificationsService } from './notifications.service.js';
 
@@ -67,6 +68,34 @@ export class NotificationsListener {
     return this.run(event, 'message.new', async () =>
       event.actorId === event.studentId ? this.providerStaff(event) : [event.studentId],
     );
+  }
+
+  /**
+   * SIA's WhatsApp number was logged out or the gateway stopped answering: every active admin
+   * and super admin, at critical priority (quiet hours ignored), so someone re-pairs it. The
+   * text names no number and no student (system template, no ref).
+   */
+  @OnEvent(WhatsAppEvents.sessionLost)
+  whatsappSessionLost() {
+    return this.toAdmins('whatsapp.session_lost', 'critical');
+  }
+
+  /** The number works again: an informational note to the same people. */
+  @OnEvent(WhatsAppEvents.sessionRestored)
+  whatsappSessionRestored() {
+    return this.toAdmins('whatsapp.session_restored', 'normal');
+  }
+
+  private async toAdmins(key: TemplateKey, priority: Priority) {
+    try {
+      const [admins, superAdmins] = await Promise.all([
+        this.users.findActiveIds({ role: 'admin' }),
+        this.users.findActiveIds({ role: 'super_admin' }),
+      ]);
+      await this.notifications.dispatch([...admins, ...superAdmins], key, { ref: '' }, priority);
+    } catch (error) {
+      this.logger.error(`Notifying ${key} failed: ${(error as Error).message}`);
+    }
   }
 
   private toStudent(event: ResponseEventPayload, key: TemplateKey) {

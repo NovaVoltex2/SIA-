@@ -126,6 +126,16 @@ export interface WhatsAppMessage {
 export const CLAIM_STALE_MS = 5 * 60 * 1000;
 /** Queue job type (on the `jobs` queue) that processes one stored inbound message. */
 export const WHATSAPP_INBOUND_JOB = 'whatsapp.inbound';
+/**
+ * The sweeper re-enqueues an unprocessed inbound message at most this many times (its first
+ * `whatsapp.inbound` job was never sent, or was lost); after that it is marked `failed`.
+ */
+export const MAX_INBOUND_SWEEPS = 3;
+/** Inbound messages the sweeper looks at per run. */
+export const INBOUND_SWEEP_BATCH = 100;
+
+/** Outbound rate-limit window: counters are per recipient and global, per minute. */
+export const RATE_WINDOW_MS = 60_000;
 
 /** Linking a number to a web account: codes the student asks for in the web app. */
 export const LINK_CODE_LENGTH = 6;
@@ -148,6 +158,8 @@ export const WhatsAppEvents = {
   linkFailed: 'whatsapp.link_failed',
   linkCodeIssued: 'whatsapp.link_code_issued',
   sessionLost: 'whatsapp.session_lost',
+  sessionRestored: 'whatsapp.session_restored',
+  numberUnlinked: 'whatsapp.number_unlinked',
 } as const;
 
 export interface WhatsAppMessageEventPayload {
@@ -163,6 +175,10 @@ export interface WhatsAppLinkEventPayload {
   userId?: string;
   /** For failures: why, as a fixed word. */
   reason?: 'invalid_code' | 'rate_limited';
+}
+
+export interface WhatsAppSessionRestoredPayload {
+  at: Date;
 }
 
 export interface WhatsAppSessionLostPayload {

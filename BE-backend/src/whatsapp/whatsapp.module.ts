@@ -8,7 +8,10 @@ import {
 } from './inbound-message.handler.js';
 import { LinkCodesRepository } from './link-codes.repository.js';
 import { WhatsAppChannel } from './whatsapp.channel.js';
-import { MyWhatsAppController, WhatsAppWebhookController } from './whatsapp.controller.js';
+import { AdminWhatsAppController, MyWhatsAppController, WhatsAppWebhookController } from './whatsapp.controller.js';
+import { WhatsAppAdminService } from './whatsapp-admin.service.js';
+import { WhatsAppInboundSweep, WhatsAppInboundSweeper } from './whatsapp-inbound.sweeper.js';
+import { WhatsAppRateCounters, WhatsAppRateLimiter } from './whatsapp-rate-limiter.js';
 import {
   QueueWhatsAppInboundScheduler,
   WhatsAppInboundJobs,
@@ -26,6 +29,8 @@ import {
   WhatsAppLinkFailureSchema,
   WhatsAppMessageEntity,
   WhatsAppMessageSchema,
+  WhatsAppRateCounterEntity,
+  WhatsAppRateCounterSchema,
 } from './whatsapp.schema.js';
 import { WhatsAppSessionMonitor } from './whatsapp-session.monitor.js';
 import { WhatsAppWebhookService } from './whatsapp-webhook.service.js';
@@ -44,6 +49,7 @@ import { WuzapiSignatureGuard } from './wuzapi/wuzapi-signature.guard.js';
       { name: WhatsAppMessageEntity.name, schema: WhatsAppMessageSchema },
       { name: WhatsAppLinkCodeEntity.name, schema: WhatsAppLinkCodeSchema },
       { name: WhatsAppLinkFailureEntity.name, schema: WhatsAppLinkFailureSchema },
+      { name: WhatsAppRateCounterEntity.name, schema: WhatsAppRateCounterSchema },
     ]),
     UsersModule,
   ],
@@ -56,24 +62,37 @@ import { WuzapiSignatureGuard } from './wuzapi/wuzapi-signature.guard.js';
     WhatsAppMessagesRepository,
     LinkCodesRepository,
     WhatsAppLinkService,
+    WhatsAppRateCounters,
+    WhatsAppRateLimiter,
     WhatsAppMessenger,
     WhatsAppProcessor,
     WhatsAppInboundJobs,
+    { provide: WhatsAppInboundScheduler, useClass: QueueWhatsAppInboundScheduler },
+    WhatsAppInboundSweep,
   ],
-  exports: [WhatsAppChannel, WhatsAppMessenger, WhatsAppMessagesRepository, WhatsAppLinkService],
+  exports: [
+    WhatsAppChannel,
+    WhatsAppMessenger,
+    WhatsAppMessagesRepository,
+    WhatsAppLinkService,
+    WhatsAppRateLimiter,
+    WhatsAppInboundScheduler,
+    WhatsAppInboundSweep,
+  ],
 })
 export class WhatsAppCoreModule {}
 
 /**
- * The API side: `POST /webhooks/whatsapp` (store, then enqueue) and `/me/whatsapp/link-code`.
+ * The API side: `POST /webhooks/whatsapp` (store, then enqueue), `/me/whatsapp` (link code,
+ * status, unlink) and `/admin/whatsapp/*` (re-pairing).
  * Needs the `documents` disk (registered globally by FilesModule) for incoming media.
  */
 @Module({
   imports: [WhatsAppCoreModule],
-  controllers: [WhatsAppWebhookController, MyWhatsAppController],
+  controllers: [WhatsAppWebhookController, MyWhatsAppController, AdminWhatsAppController],
   providers: [
-    { provide: WhatsAppInboundScheduler, useClass: QueueWhatsAppInboundScheduler },
     WhatsAppWebhookService,
+    WhatsAppAdminService,
     WuzapiSignatureGuard,
     WhatsAppPolicy,
   ],
@@ -81,9 +100,9 @@ export class WhatsAppCoreModule {}
 })
 export class WhatsAppModule {}
 
-/** The worker side: the session check (scheduled, one instance). */
+/** The worker side: the session check and the inbound sweeper (scheduled, one instance each). */
 @Module({
   imports: [WhatsAppCoreModule],
-  providers: [WhatsAppSessionMonitor],
+  providers: [WhatsAppSessionMonitor, WhatsAppInboundSweeper],
 })
 export class WhatsAppWorkerModule {}

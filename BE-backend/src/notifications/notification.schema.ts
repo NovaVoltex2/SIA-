@@ -16,7 +16,8 @@ import {
 } from './notification.types.js';
 
 const DataSchema = new MongooseSchema<NotificationData>(
-  { ref: { type: String, required: true } },
+  // Empty for system templates (SYSTEM_TEMPLATE_KEYS), which are about no request.
+  { ref: { type: String, default: '' } },
   { _id: false, strict: 'throw' },
 );
 

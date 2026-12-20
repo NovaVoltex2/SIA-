@@ -1,11 +1,11 @@
-import { LANGUAGES, TEMPLATE_KEYS } from './notification.types.js';
+import { isSystemTemplate, LANGUAGES, SYSTEM_TEMPLATE_KEYS, TEMPLATE_KEYS } from './notification.types.js';
 import { render, renderEmail, renderSms, TEMPLATES } from './templates.js';
 
 const REF = 'SIA-2026-000123';
 
 describe('notification templates', () => {
   it('exist for every key in English and French, and name the request ref', () => {
-    for (const key of TEMPLATE_KEYS) {
+    for (const key of TEMPLATE_KEYS.filter((k) => !isSystemTemplate(k))) {
       for (const language of LANGUAGES) {
         const { title, body } = render(key, language, { ref: REF });
         expect(title.length).toBeGreaterThan(0);
@@ -72,6 +72,22 @@ describe('notification templates', () => {
     expect(render('follow_up.resolved_check_in', 'en', { ref: REF }).title).toBe('Is your issue solved?');
     expect(render('follow_up.resolved_check_in', 'fr', { ref: REF }).title).toBe('Votre problème est-il réglé ?');
     expect(renderSms('follow_up.referral_sla', 'fr', { ref: REF })).toContain(REF);
+  });
+
+  it('have system texts (admins) in both languages with no placeholder, ref or number', () => {
+    expect(SYSTEM_TEMPLATE_KEYS).toEqual(['whatsapp.session_lost', 'whatsapp.session_restored']);
+    for (const key of SYSTEM_TEMPLATE_KEYS) {
+      for (const language of LANGUAGES) {
+        const template = TEMPLATES[key][language];
+        expect(`${template.title} ${template.body}`).not.toMatch(/[{}]/);
+        expect(`${template.title} ${template.body}`).not.toMatch(/\d{4,}/); // no phone number
+        const { title, body } = render(key, language, { ref: '' });
+        expect(title.length).toBeGreaterThan(0);
+        expect(body).toBe(template.body);
+      }
+      expect(TEMPLATES[key].fr.body).not.toBe(TEMPLATES[key].en.body);
+    }
+    expect(render('whatsapp.session_lost', 'en', { ref: '' }).body).toMatch(/pair it again/);
   });
 
   it('keep SMS short', () => {
