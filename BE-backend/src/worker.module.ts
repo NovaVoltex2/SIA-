@@ -10,6 +10,7 @@ import { DistributedLocksModule } from './common/locks/distributed-locks.module.
 import { envSchema } from './config/env.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { FilesModule } from './files/files.module.js';
+import { PendingUploadsJob } from './files/pending-uploads.job.js';
 import { FollowUpsJob } from './follow-ups/follow-ups.job.js';
 import { FollowUpsModule } from './follow-ups/follow-ups.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
@@ -24,8 +25,8 @@ import { WhatsAppWorkerModule } from './whatsapp/whatsapp.module.js';
 
 /** Jobs that only the worker runs (scheduled, on one instance). */
 @Module({
-  imports: [NotificationsModule, FollowUpsModule],
-  providers: [NotificationsSweeper, FollowUpsJob],
+  imports: [NotificationsModule, FollowUpsModule, FilesModule],
+  providers: [NotificationsSweeper, FollowUpsJob, PendingUploadsJob],
 })
 class WorkerJobsModule {}
 

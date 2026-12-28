@@ -23,6 +23,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { observeEnabled, ObserveModule } from './observe.js';
 import { QueueModule } from './queue/queue.module.js';
 import { ResponseModule } from './response/response.module.js';
+import { InvitesModule } from './users/invites.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
@@ -70,6 +71,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
     ConversationsModule,
     AgentModule,
     FollowUpsModule,
+    InvitesModule,
     // Feature modules (intelligence, notifications...) go here, before RateLimitModule.
 
     // Last: its guard runs after authentication, so limits can count per user.

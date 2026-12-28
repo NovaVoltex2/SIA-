@@ -31,7 +31,7 @@ import { changedFields } from '../audit/audit.types.js';
 export class AdminUsersController {
   constructor(private readonly users: UsersService) {}
 
-  /** Staff or admin account with a temporary password (email invites come with notifications). */
+  /** Staff or admin account with a temporary password (or invite by email: `POST /admin/invites`). */
   @Post()
   @Audited('user.created', {
     resourceType: 'user',

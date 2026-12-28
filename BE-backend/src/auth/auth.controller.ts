@@ -30,10 +30,9 @@ import {
   type RegisterInput,
   type SignInInput,
 } from './auth.schemas.js';
+import { AUTH_THROTTLE } from './auth.throttle.js';
 import { CredentialsService } from './credentials.service.js';
 
-/** Stricter than the global limit: these routes are what attackers guess against. Per client IP. */
-const AUTH_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 const INVALID_CREDENTIALS = 'Invalid email or password';
 
 @ApiTags('auth')

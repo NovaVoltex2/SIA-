@@ -14,6 +14,7 @@ import { AttachmentsRepository } from './attachments.repository.js';
 import { AttachmentsService } from './attachments.service.js';
 import { createDocumentsDisk, DOCUMENTS_DISK } from './documents.disk.js';
 import { FilesPolicy } from './files.policy.js';
+import { PendingUploadsCleanup } from './pending-uploads.cleanup.js';
 
 /**
  * Files: attachments on assistance requests, in the private documents bucket. Registers the
@@ -32,7 +33,7 @@ import { FilesPolicy } from './files.policy.js';
     ResponseModule,
   ],
   controllers: [StudentAttachmentsController, PortalAttachmentsController, TriageAttachmentsController],
-  providers: [AttachmentsRepository, AttachmentsService, FilesPolicy],
-  exports: [AttachmentsRepository],
+  providers: [AttachmentsRepository, AttachmentsService, FilesPolicy, PendingUploadsCleanup],
+  exports: [AttachmentsRepository, PendingUploadsCleanup],
 })
 export class FilesModule {}

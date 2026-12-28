@@ -90,6 +90,14 @@ export const envSchema = z.object({
   SMTP_URL: z.url().default('smtp://127.0.0.1:1025'),
   MAIL_FROM: z.string().min(3).default('SIA <no-reply@sia.local>'),
 
+  // ── Staff invites (src/users) ──────────────────────────────────────────────
+  /** How long an emailed staff invite link works. The link points at WEB_APP_URL. */
+  INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+
+  // ── Files (src/files) ──────────────────────────────────────────────────────
+  /** An upload not confirmed after this long is expired by the worker and its object deleted. */
+  FILES_PENDING_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+
   // ── Queues (src/queue) ─────────────────────────────────────────────────────
   /**
    * Run the SQS consumers in this process. The API leaves it off; the worker (`src/worker.ts`)

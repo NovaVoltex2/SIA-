@@ -102,6 +102,15 @@ describe('envSchema', () => {
     expect(envSchema.safeParse({ ...base, FOLLOW_UP_AGENT_CHECKIN_DAYS: '1.5' }).success).toBe(false);
   });
 
+  it('defaults and bounds the invite and pending-upload lifetimes', () => {
+    expect(envSchema.parse(base)).toMatchObject({ INVITE_TTL_HOURS: 72, FILES_PENDING_TTL_HOURS: 24 });
+    expect(envSchema.parse({ ...base, FILES_PENDING_TTL_HOURS: '6' }).FILES_PENDING_TTL_HOURS).toBe(6);
+    expect(envSchema.parse({ ...base, INVITE_TTL_HOURS: '24' }).INVITE_TTL_HOURS).toBe(24);
+    expect(envSchema.safeParse({ ...base, FILES_PENDING_TTL_HOURS: '0' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, FILES_PENDING_TTL_HOURS: '721' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, INVITE_TTL_HOURS: '1.5' }).success).toBe(false);
+  });
+
   it('rejects a malformed duration', () => {
     expect(
       envSchema.safeParse({ ...base, AUTH_ACCESS_TOKEN_TTL: '15 minutes' })

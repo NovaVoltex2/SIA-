@@ -42,8 +42,21 @@ export class AttachmentEntity {
   @Prop({ type: Date })
   deletedAt?: Date;
 
+  /** When the cleanup job expired this pending upload. */
+  @Prop({ type: Date })
+  expiredAt?: Date;
+
+  /**
+   * Set once the cleanup job deleted the object of an expired upload. Missing on an `expired`
+   * row: the delete failed and the next run tries again.
+   */
+  @Prop({ type: Date })
+  objectPurgedAt?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
 export const AttachmentSchema = SchemaFactory.createForClass(AttachmentEntity);
 AttachmentSchema.index({ requestId: 1, status: 1, _id: 1 });
+/** The cleanup job's scan: stale pending uploads, oldest first. */
+AttachmentSchema.index({ status: 1, createdAt: 1 });
