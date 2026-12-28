@@ -20,6 +20,10 @@ FROM base AS prod-deps
 RUN pnpm install --frozen-lockfile --prod
 
 FROM ${NODE_IMAGE} AS runtime
+# The app runs with plain `node`: drop npm/npx/corepack, which bring their own dependencies
+# (and their CVEs) into the image without being used.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ARG GIT_SHA=unknown
 ENV NODE_ENV=production \
     PORT=3000 \
