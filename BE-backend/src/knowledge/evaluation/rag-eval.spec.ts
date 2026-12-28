@@ -19,10 +19,18 @@ describe('RAG evaluation harness', () => {
     });
     const set = await loadEvalSet(resolve('test/fixtures/eval/synthetic.json'));
     const report = await runRagEval(set, llm, { threshold: 0.6 });
-    expect(report).toMatchObject({ pairs: 10, answerable: 8, unanswerable: 2 });
+    expect(report).toMatchObject({ pairs: 13, answerable: 11, unanswerable: 2 });
     // Regression floor for the fake pipeline (chunking, threshold, prompt, citation parsing).
     expect(report.hitRate).toBeGreaterThanOrEqual(0.85);
     expect(report.citationAccuracy).toBeGreaterThanOrEqual(0.85);
     expect(report.abstentionRate).toBe(1);
+
+    // Follow-ups find their document through the earlier messages, and only through them.
+    const followUps = set.pairs.filter((pair) => pair.history.length);
+    const results = report.results.slice(8, 11);
+    expect(results.map((result) => result.question)).toEqual(followUps.map((pair) => pair.question));
+    expect(results.map((result) => result.citationCorrect && result.answerContainsExpected)).toEqual([true, true, true]);
+    const alone = { ...set, pairs: followUps.slice(0, 2).map((pair) => ({ ...pair, history: [] })) };
+    expect((await runRagEval(alone, llm, { threshold: 0.6 })).citationAccuracy).toBe(0);
   });
 });

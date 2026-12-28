@@ -12,10 +12,11 @@ import {
   SOURCE_BLOCK,
   type ClassificationOutput,
   type Intent,
+  type RewriteOutput,
   type SafetyOutput,
   type SummaryOutput,
 } from './tasks.js';
-import { estimateTokens, overlap, sentences } from './text.js';
+import { estimateTokens, overlap, sentences, tokenize } from './text.js';
 
 /**
  * A deterministic, offline stand-in for Gemini (development, tests, CI). It reads the same
@@ -47,6 +48,9 @@ export class FakeChatModel extends ChatModel {
         break;
       case 'classify':
         raw = fakeClassify(request.input, request.context ?? '', request.history ?? []);
+        break;
+      case 'rewrite':
+        raw = fakeRewrite(request.input, request.history ?? []);
         break;
       case 'summary':
         raw = fakeSummary(request.input, request.history ?? []);
@@ -192,6 +196,20 @@ function fakeClassify(input: string, context: string, history: ChatTurn[]): Clas
       ? 'high'
       : 'medium';
   return { category, urgency, intent };
+}
+
+/** Openings and pronouns that lean on an earlier message ("and the deadline?", "how much is it?"). */
+const LEANS_ON_EARLIER =
+  /^\s*(and|but|so|what about|how about|et|mais|donc|qu'en est-il)\b|\b(it|its|they|them|those|that|this|one|cela|celui-ci|celle-ci)\b/i;
+
+/**
+ * A short question that leans on an earlier one gets the latest earlier student message put in
+ * front of it. Any other question comes back as it is.
+ */
+function fakeRewrite(input: string, history: ChatTurn[]): RewriteOutput {
+  const [earlier] = studentTurns(history);
+  const leans = LEANS_ON_EARLIER.test(input) && tokenize(input).length <= 5;
+  return { question: earlier && leans ? `${earlier} ${input}` : input };
 }
 
 /**

@@ -17,7 +17,8 @@ import { extractText, type TextBlock } from '../text-extraction.js';
  * Set format (`test/fixtures/eval/*.json`): documents given inline (`pages` = PDF-like pages of
  * lines, `lines` = Markdown-like lines with `# ` headings) or as a `file` path (PDF, DOCX, TXT,
  * MD, relative to the set file), and pairs with `expectedDocument` (a document key, or null when
- * the documents don't answer and the assistant should say it doesn't know).
+ * the documents don't answer and the assistant should say it doesn't know). A pair with `history`
+ * is a follow-up: its question is completed from the earlier messages first, as in a conversation.
  */
 
 const documentSchema = z
@@ -43,6 +44,8 @@ export const evalSetSchema = z.object({
     .array(
       z.object({
         question: z.string().min(1),
+        /** Earlier messages, oldest first: the pair then tests a follow-up question. */
+        history: z.array(z.object({ role: z.enum(['student', 'assistant']), content: z.string().min(1) })).default([]),
         expectedDocument: z.string().nullable(),
         expectedAnswerContains: z.array(z.string()).default([]),
         language: z.enum(KNOWLEDGE_LANGUAGES).optional(),
@@ -54,6 +57,8 @@ export type EvalSet = z.infer<typeof evalSetSchema>;
 
 export interface PairResult {
   question: string;
+  /** What was searched: the question, completed from `history` when the pair has one. */
+  searched: string;
   expectedDocument: string | null;
   /** Documents (keys) found above the threshold, best first. */
   retrieved: string[];
@@ -151,14 +156,16 @@ export async function runRagEval(
   const results: PairResult[] = [];
   for (const pair of set.pairs) {
     const language = pair.language ?? 'en';
-    const raw = await retrieval.preview({ query: pair.question, k: set.k, language, includeUnpublished: false });
+    const searched = await retrieval.standaloneQuestion(pair.question, pair.history);
+    const raw = await retrieval.preview({ query: searched, k: set.k, language, includeUnpublished: false });
     const hits = raw.hits.filter((hit) => hit.relevant).map((hit) => ({ documentId: hit.documentId, score: hit.score }));
-    const answer = await retrieval.answer(pair.question, { k: set.k, language });
+    const answer = await retrieval.answer(searched, { k: set.k, language });
     const retrieved = [...new Set(hits.map((hit) => hit.documentId))];
     const cited = answer.citations.map((citation) => citation.documentId);
     const expected = pair.expectedDocument;
     results.push({
       question: pair.question,
+      searched,
       expectedDocument: expected,
       retrieved,
       topScore: raw.hits[0]?.score ?? 0,
@@ -212,7 +219,7 @@ export function formatReport(report: EvalReport): string {
   for (const result of report.results) {
     const ok = result.expectedDocument === null ? result.abstainedCorrectly : result.citationCorrect && result.answerContainsExpected;
     lines.push(
-      `  ${ok ? 'ok  ' : 'MISS'} ${result.question}  [expected ${result.expectedDocument ?? 'none'}; retrieved ${result.retrieved.join(',') || '-'}; top ${result.topScore.toFixed(3)}; cited ${result.cited.join(',') || '-'}]`,
+      `  ${ok ? 'ok  ' : 'MISS'} ${result.question}${result.searched === result.question ? '' : ` → ${result.searched}`}  [expected ${result.expectedDocument ?? 'none'}; retrieved ${result.retrieved.join(',') || '-'}; top ${result.topScore.toFixed(3)}; cited ${result.cited.join(',') || '-'}]`,
     );
   }
   return lines.join('\n');

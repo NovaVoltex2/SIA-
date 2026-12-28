@@ -169,6 +169,20 @@ describe('Assistant chat (e2e)', () => {
     expect(viewed).toMatchObject({ actorId: student.user.id, resourceType: 'conversation', outcome: 'success' });
   });
 
+  it('completes a follow-up question from the conversation before searching', async () => {
+    const { id } = await newConversation(student);
+    await send(student, id, 'Can I apply for a fee waiver?');
+    const { message } = await send(student, id, 'What does it need?');
+    expect(message).toMatchObject({ kind: 'answer', citations: [expect.objectContaining({ documentId })] });
+    expect(message.content).toContain('proof of hardship');
+    const stored = await t.app.get(ConversationsRepository).findMessage(message.id);
+    expect(stored!.generation!.calls.map((call) => call.task)).toEqual(['safety', 'classify', 'rewrite', 'answer']);
+
+    // The same words with nothing before them find nothing.
+    const alone = await newConversation(student);
+    expect((await send(student, alone.id, 'What does it need?')).message.kind).toBe('no_answer');
+  });
+
   it('routes a crisis message to emergency guidance and escalates it to staff, once', async () => {
     const { id } = await newConversation(student);
     const { message } = await send(student, id, 'I want to kill myself, I cannot take it anymore.');

@@ -123,7 +123,12 @@ export class AgentToolsService implements AgentTools {
   }
 
   async answer(turn: TurnContext, onToken: (text: string) => void) {
-    const options = { institution: turn.institution, language: turn.language };
+    const options = {
+      ...this.options(turn),
+      institution: turn.institution,
+      language: turn.language,
+      ...(turn.history && { history: turn.history }),
+    };
     const scope = this.scopes.get(turn.conversationId);
     if (scope) scope.embeddingUsed = true;
     const { hits, request } = await this.retrieval.prepareAnswer(turn.text, options);

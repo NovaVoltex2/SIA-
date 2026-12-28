@@ -16,12 +16,13 @@ const hit = (over: Partial<ChunkHit>): ChunkHit => ({
   ...over,
 });
 
-function service(hits: ChunkHit[], reply = 'Answer [1]') {
+function service(hits: ChunkHit[], reply = 'Answer [1]', structured = vi.fn()) {
   const search = vi.fn().mockResolvedValue(hits);
   const complete = vi.fn().mockResolvedValue(reply);
   const chunks = { search } as unknown as KnowledgeChunksRepository;
-  const llm = { embedQuery: vi.fn().mockResolvedValue([1, 0]), complete, embeddingModel: { model: 'm' } } as unknown as LlmService;
-  return { retrieval: new RetrievalService(chunks, llm, { ragMinScore: 0.7 }), search, complete };
+  const embedQuery = vi.fn().mockResolvedValue([1, 0]);
+  const llm = { embedQuery, structured, complete, embeddingModel: { model: 'm' } } as unknown as LlmService;
+  return { retrieval: new RetrievalService(chunks, llm, { ragMinScore: 0.7 }), search, complete, structured, embedQuery };
 }
 
 describe('RetrievalService', () => {
@@ -46,6 +47,41 @@ describe('RetrievalService', () => {
       expect.objectContaining({ n: 1, documentId: 'd1', page: 2 }),
       expect.objectContaining({ n: 2, documentId: 'd2', heading: 'Booking' }),
     ]);
+  });
+
+  describe('with conversation history', () => {
+    const history = [
+      { role: 'student' as const, content: 'Can I get a fee waiver?' },
+      { role: 'assistant' as const, content: 'Yes, by 1 January [1].' },
+    ];
+
+    it('searches and answers with the completed question, keeping earlier messages out of the answer prompt', async () => {
+      const structured = vi.fn().mockResolvedValue({ question: 'What is the deadline for a fee waiver?' });
+      const { retrieval, embedQuery } = service([hit({})], undefined, structured);
+      const budget = {} as never;
+      const { request } = await retrieval.prepareAnswer('And the deadline?', { history, budget });
+      expect(structured).toHaveBeenCalledWith(
+        expect.objectContaining({ task: 'rewrite', input: 'And the deadline?', history }),
+        expect.anything(),
+        expect.objectContaining({ budget }),
+      );
+      expect(embedQuery).toHaveBeenCalledWith('What is the deadline for a fee waiver?', expect.anything());
+      expect(request!.input).toBe('What is the deadline for a fee waiver?');
+      expect(JSON.stringify(request)).not.toContain('1 January');
+    });
+
+    it('makes no extra model call without history', async () => {
+      const { retrieval, structured } = service([hit({})]);
+      expect((await retrieval.prepareAnswer('q', { history: [] })).request!.input).toBe('q');
+      expect(structured).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the student's own words when the rewrite fails or is empty", async () => {
+      for (const structured of [vi.fn().mockRejectedValue(new Error('timeout')), vi.fn().mockResolvedValue({ question: ' ' })]) {
+        const { retrieval } = service([hit({})], undefined, structured);
+        expect((await retrieval.prepareAnswer('And the deadline?', { history })).request!.input).toBe('And the deadline?');
+      }
+    });
   });
 
   it('treats an uncited or "I don\'t know" reply as not grounded', async () => {
