@@ -4,6 +4,7 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AuthStoresModule } from './auth/auth-stores.module.js';
 import { authenticationOptions } from './auth/authentication.config.js';
 import { EncryptionModule } from './common/encryption/encryption.module.js';
 import { DistributedLocksModule } from './common/locks/distributed-locks.module.js';
@@ -49,6 +50,7 @@ class WorkerJobsModule {}
     DatabaseModule,
     EncryptionModule,
     AuthenticationModule.forRootAsync({ inject: [ConfigService], useFactory: authenticationOptions }),
+    AuthStoresModule,
     AuthorizationModule.forRoot(),
     QueueModule.forRoot({ consume: true }),
     ScheduleModule.forRoot(),
