@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, type QueryFilter } from 'mongoose';
 import { KnowledgeDocumentEntity } from './knowledge.schema.js';
 import {
+  MAX_INGESTION_SWEEPS,
   STALE_PROCESSING_MS,
   type KnowledgeContentType,
   type KnowledgeDocument,
@@ -103,7 +104,7 @@ export class KnowledgeDocumentsRepository implements OnModuleInit {
       {
         $set: { ...file, status: 'pending', uploadedBy: by, previousObjectKey: current.objectKey },
         $inc: { version: 1 },
-        $unset: { error: '' },
+        $unset: { error: '', sweeps: '' },
       },
     );
   }
@@ -161,8 +162,36 @@ export class KnowledgeDocumentsRepository implements OnModuleInit {
         : { status: 'failed', error: result.error };
     return this.findAndUpdate(
       { _id: id, ingestRun: run, status: 'processing' },
-      { $set: set, $unset: { processingStartedAt: '' } },
+      { $set: set, $unset: { processingStartedAt: '', sweeps: '' } },
     );
+  }
+
+  /** Stalled documents with sweeps left, oldest first. */
+  async findStalled(before: Date, limit = 50): Promise<string[]> {
+    const rows = await this.documents
+      .find({ ...stalled(before), sweeps: { $not: { $gte: MAX_INGESTION_SWEEPS } } }, { _id: 1 })
+      .sort({ updatedAt: 1 })
+      .limit(limit)
+      .lean<{ _id: { toString(): string } }[]>();
+    return rows.map((row) => row._id.toString());
+  }
+
+  /** Counts one more try, if the document is still stalled. Also restarts its wait (`updatedAt`). */
+  async countSweep(id: string, before: Date): Promise<boolean> {
+    const result = await this.documents.updateOne({ _id: id, ...stalled(before) }, { $inc: { sweeps: 1 } });
+    return result.modifiedCount === 1;
+  }
+
+  /** Stalled documents out of tries become `failed`; an admin can still re-ingest them. */
+  async failStalled(before: Date): Promise<number> {
+    const result = await this.documents.updateMany(
+      { ...stalled(before), sweeps: { $gte: MAX_INGESTION_SWEEPS } },
+      {
+        $set: { status: 'failed', error: 'Processing stopped several times without finishing' },
+        $unset: { processingStartedAt: '', sweeps: '' },
+      },
+    );
+    return result.modifiedCount;
   }
 
   async setPublished(id: string, published: boolean, by: string): Promise<KnowledgeDocument | null> {
@@ -187,6 +216,11 @@ export class KnowledgeDocumentsRepository implements OnModuleInit {
       .lean<Row>();
     return row ? toDocument(row) : null;
   }
+}
+
+/** Waiting for a run, or in one, with nothing written since `before`. */
+function stalled(before: Date): QueryFilter<KnowledgeDocumentEntity> {
+  return { status: { $in: ['uploaded', 'processing'] }, updatedAt: { $lt: before } };
 }
 
 function toDocument(row: Row): KnowledgeDocument {

@@ -32,6 +32,8 @@ export type KnowledgeStatus = (typeof KNOWLEDGE_STATUSES)[number];
 
 /** A processing claim older than this is considered abandoned (crashed worker) and may be retaken. */
 export const STALE_PROCESSING_MS = 10 * 60 * 1000;
+/** Times a stalled document is scheduled again before it is marked `failed`. */
+export const MAX_INGESTION_SWEEPS = 3;
 
 /** Chunk size and overlap, in estimated tokens (plan Phase 3: ~800 with overlap). */
 export const CHUNK_TARGET_TOKENS = 800;

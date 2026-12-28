@@ -78,6 +78,10 @@ export class KnowledgeDocumentEntity {
   @Prop({ type: Date })
   processingStartedAt?: Date;
 
+  /** Times it was scheduled again after stalling; cleared when a run ends. */
+  @Prop({ type: Number })
+  sweeps?: number;
+
   @Prop({ type: Date })
   readyAt?: Date;
 
