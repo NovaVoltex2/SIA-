@@ -104,6 +104,7 @@ const only = (...who: Principal[]): Expectation => ({
 const STUDENTS = only('student', 'other_student');
 const PORTAL = only('provider', 'other_provider');
 const TRIAGE = only('rights_officer', 'admin', 'super_admin');
+const STAFF = only('provider', 'other_provider', 'rights_officer', 'admin', 'super_admin');
 const ADMINS = only('admin', 'super_admin');
 
 /** The student's own record: other students get 404. */
@@ -146,6 +147,14 @@ export const MATRIX: Record<string, MatrixRow> = {
   'POST /api/v1/auth/refresh': { expect: PUBLIC },
   'POST /api/v1/auth/sign-out': { expect: PUBLIC },
   'GET /api/v1/auth/me': { expect: SIGNED_IN },
+  // Two-step login: staff. The last three also need a sign-in that used a second factor, which
+  // these callers don't have: authentication answers 401 before the role is checked.
+  'GET /api/v1/auth/mfa': { expect: STAFF },
+  'POST /api/v1/auth/mfa/enroll': { expect: STAFF },
+  'POST /api/v1/auth/mfa/confirm': { expect: STAFF },
+  'POST /api/v1/auth/mfa/replace': { expect: all(401) },
+  'POST /api/v1/auth/mfa/recovery-codes': { expect: all(401) },
+  'POST /api/v1/auth/mfa/disable': { expect: all(401) },
 
   // Accounts
   'POST /api/v1/admin/users': { expect: ADMINS },
@@ -158,6 +167,8 @@ export const MATRIX: Record<string, MatrixRow> = {
   'POST /api/v1/invites/accept': { expect: PUBLIC },
   'GET /api/v1/admin/users/:id': { expect: ADMINS, params: (f) => ({ id: f.userId }) },
   'PATCH /api/v1/admin/users/:id': { expect: ADMINS, params: (f) => ({ id: f.userId }) },
+  // Signs the account out: nothing else uses this one's session.
+  'DELETE /api/v1/admin/users/:id/mfa': { expect: ADMINS, params: (f) => ({ id: f.userId }) },
 
   // SIA Network: public directory
   'GET /api/v1/categories': { expect: PUBLIC },

@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
@@ -67,6 +68,16 @@ export class AdminUsersController {
     @Body({ schema: updateUserSchema }) body: UpdateUserInput,
   ) {
     return this.users.update(id, body);
+  }
+
+  /** Lost phone and recovery codes. Check who is asking first: afterwards the password is enough. */
+  @Delete(':id/mfa')
+  @HttpCode(204)
+  @Audited('user.mfa_reset', { resourceType: 'user', idParam: 'id' })
+  @ApiNoContentResponse({ description: 'Two-step login is off, and the account signed out everywhere' })
+  @ApiNotFoundResponse({ description: 'No such user' })
+  resetMfa(@Param('id', { schema: objectId }) id: string) {
+    return this.users.resetMfa(id);
   }
 }
 

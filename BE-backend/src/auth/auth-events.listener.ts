@@ -5,7 +5,8 @@ import type { Subscription } from 'rxjs';
 
 /**
  * Security-relevant auth events to the logs (CloudWatch, Observe), for alerting. The audit
- * module stores them too (src/audit/audit-events.listener.ts). A reused refresh token means one was stolen.
+ * module stores them too (src/audit/audit-events.listener.ts). A reused refresh token means one was stolen;
+ * a locked second factor means someone who knows the password is guessing codes.
  */
 @Injectable()
 export class AuthEventsListener implements OnModuleInit, OnModuleDestroy {
@@ -20,7 +21,8 @@ export class AuthEventsListener implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     this.subscriptions.push(
       this.authentication.events$.subscribe((event) => {
-        const level = event.type === 'refresh-token-reused' ? 'warn' : 'log';
+        const suspicious = event.type === 'refresh-token-reused' || (event.type === 'mfa-failed' && event.locked);
+        const level = suspicious ? 'warn' : 'log';
         this.logger[level](`authentication: ${event.type}`, { event });
       }),
       this.authorization.events$.subscribe((event) => {

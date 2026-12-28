@@ -3,37 +3,31 @@
 Integration branch: **`BE-develop`**. `main` gets `BE-develop` when a release is ready.
 All PRs are reviewed and merged by a maintainer; agents never merge.
 
-Most PRs are **stacked**: each one's base is the previous feature branch, so its diff shows only
-its own changes. Merge them top to bottom. When you merge one into `BE-develop`, GitHub
-retargets the next PR to `BE-develop` automatically if the merged branch is deleted ("Delete
-branch" after merging). Otherwise change the next PR's base to `BE-develop` by hand before
-merging it. Use **merge commits or rebase-merge**, not squash. A squash rewrites the commits
-the next PR is built on, and that PR then shows conflicts.
+## Where the code is (2026-12-28)
 
-| # | PR | Branch | Base | Depends on | Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | [#1](https://github.com/NovaVoltex2/SIA-/pull/1) SIA Response: requests, consent, referrals, case notes | `feature/sia-response` | `BE-develop` | – | Open, CI green |
-| 2 | [#2](https://github.com/NovaVoltex2/SIA-/pull/2) Local AWS emulation (RustFS, ElasticMQ, Mailpit) | `feature/aws-emulation` | `feature/sia-response` | #1 | Open, CI green |
-| 3 | [#3](https://github.com/NovaVoltex2/SIA-/pull/3) Files: attachments with presigned S3 URLs | `feature/files` | `feature/aws-emulation` | #2 | Open, CI green |
-| 4 | [#4](https://github.com/NovaVoltex2/SIA-/pull/4) Insights: admin reports | `feature/insights` | `feature/files` | #3 | Open, CI green |
-| 5 | [#6](https://github.com/NovaVoltex2/SIA-/pull/6) Audit trail | `feature/audit` | `feature/insights` | #4 | Open, CI green |
-| 6 | [#7](https://github.com/NovaVoltex2/SIA-/pull/7) SQS queue, worker, notifications | `feature/notifications` | `feature/audit` | #6 | Open, CI green |
-| 7 | [#8](https://github.com/NovaVoltex2/SIA-/pull/8) WhatsApp MVP (WuzAPI) | `feature/whatsapp` | `feature/notifications` | #7 | Open, CI green |
-| 8 | [#9](https://github.com/NovaVoltex2/SIA-/pull/9) SIA Intelligence: LLM, knowledge base, LangGraph agent, chat | `feature/intelligence` | `feature/whatsapp` | #8 | Open, CI green |
-| 9 | [#11](https://github.com/NovaVoltex2/SIA-/pull/11) Follow-ups: reminders, SLA escalation, staff check-ins | `feature/follow-ups` | `feature/intelligence` | #9 | Open, CI green |
-| 10 | [#12](https://github.com/NovaVoltex2/SIA-/pull/12) Upload cleanup and staff invites by email | `feature/invites-cleanup` | `feature/follow-ups` | #11 | Open |
-| 11 | [#13](https://github.com/NovaVoltex2/SIA-/pull/13) WhatsApp operations: sweeper, alerts, unlink, re-pair, rate limits | `feature/whatsapp-ops` | `feature/invites-cleanup` | #12 | Open |
-| 12 | [#14](https://github.com/NovaVoltex2/SIA-/pull/14) Assistant: conversation history for safety, classify and summary; `eval:classify` | `feature/classifier-context` | `feature/whatsapp-ops` | #13 | Open |
-| 13 | [#15](https://github.com/NovaVoltex2/SIA-/pull/15) Authorization matrix and k6 load tests | `feature/load-authz-tests` | `feature/classifier-context` | #14 | Open |
-| – | [#5](https://github.com/NovaVoltex2/SIA-/pull/5) Terraform, deploy workflow, Trivy scans | `feature/terraform` | `feature/aws-emulation` | #2 only | Open, CI green. Independent of #3 to #6: merge any time after #2 |
-| – | This PR: project tracking docs | `docs/project-tracking` | `BE-develop` | – | Docs only; merge any time |
+PRs #1 to #15 are all merged, but `BE-develop` holds only #1 and #10. Each of the others was merged into
+the branch below it in the stack, after that branch had already been merged further down, so its
+commits stopped there. No code is lost. `integration/stack-to-develop` brings it all together:
+`BE-develop`, the application stack (#2 to #4, #6 to #9, #11 to #15), Terraform (#5) and the tracking docs. It merged
+without conflicts.
 
-Status is as of 2026-12-20. #12 to #15 were opened on 2026-12-20; the top of the stack (#15) passed 347 unit and 177 e2e tests locally. On 2026-12-19 #7 and #8 gained a fix for their scheduled jobs (`Locks.acquire` instead of `@OnOneInstance`), and #8 and #9 were rebased onto it; check each PR for current CI.
+## Merge next, in this order
+
+Every PR has `BE-develop` as its base, so nothing can be stranded again. Until the one above is
+merged, a PR's diff also shows that one's changes. Use merge commits, not squash.
+
+| # | Branch | What | Depends on |
+| --- | --- | --- | --- |
+| 1 | `integration/stack-to-develop` | Catch-up: everything already reviewed in #2 to #15 | – |
+| 2 | `feature/history-aware-search` | The assistant completes follow-up questions before searching | 1 |
+| 3 | `feature/staff-totp` | Two-step login for staff; the worker starts in production mode | 2 |
+
+Don't deploy the worker without 3: before it, the worker refuses to start with `NODE_ENV=production`.
 
 ## Before each merge
 
 1. CI is green (`Backend CI`; `Infrastructure CI` for `infra/`).
-2. The PR's base is `BE-develop` (retargeted after the previous merge).
+2. The PR's base is `BE-develop`. If it is another feature branch, change it before merging.
 3. Read "For review" in the PR description: each lists the decisions waiting for a maintainer.
 
 ## After merging into `BE-develop`
