@@ -3,10 +3,12 @@ import type { z } from 'zod';
 /**
  * SIA Intelligence's model layer: chat and embedding models behind two small abstract classes,
  * so the agent and the knowledge base never depend on a vendor SDK. `LLM_PROVIDER` picks
- * Gemini (production) or the deterministic fake (development, tests, CI: no key, no network).
+ * Gemini (production), a local model through Ollama, or the deterministic fake (development,
+ * tests, CI: no key, no network). A super admin can switch the chat model while the app runs
+ * (model-switch.service.ts).
  */
 
-export const LLM_PROVIDERS = ['gemini', 'fake'] as const;
+export const LLM_PROVIDERS = ['gemini', 'ollama', 'fake'] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
 /**
@@ -55,10 +57,16 @@ export interface StructuredResult<T> {
   usage: TokenUsage;
 }
 
-/** A chat model. Implementations: GeminiChatModel, FakeChatModel. */
+/** A chat model. Implementations: GeminiChatModel, OllamaChatModel, FakeChatModel. */
 export abstract class ChatModel {
   abstract readonly provider: LlmProvider;
   abstract readonly modelName: string;
+  /** The provider's own limit per call; unset, LLM_TIMEOUT_MS applies. */
+  readonly timeoutMs?: number;
+  /** The model to use for one call: itself, unless it stands for one that can be switched. */
+  async current(): Promise<ChatModel> {
+    return this;
+  }
   abstract generate(request: ProviderChatRequest): Promise<ChatResult>;
   /** A value matching `schema` (Gemini structured output; the fake builds one by rules). */
   abstract generateStructured<T extends Record<string, unknown>>(
@@ -74,6 +82,8 @@ export abstract class EmbeddingModel {
   abstract readonly provider: LlmProvider;
   abstract readonly modelName: string;
   abstract readonly dimensions: number;
+  /** The provider's own limit per call; unset, LLM_TIMEOUT_MS applies. */
+  readonly timeoutMs?: number;
   /** Knowledge chunks (retrieval documents). */
   abstract embedDocuments(texts: string[], signal: AbortSignal): Promise<number[][]>;
   /** A student's question (retrieval query). */

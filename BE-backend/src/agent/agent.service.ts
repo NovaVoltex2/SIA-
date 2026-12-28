@@ -9,6 +9,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { conversationView, messageView } from '../conversations/conversations.views.js';
 import type { LlmSettings } from '../llm/llm.config.js';
 import { LLM_SETTINGS } from '../llm/llm.tokens.js';
+import { LlmService } from '../llm/llm.service.js';
 import { redactPii, redactedAnything } from '../llm/redaction.js';
 import { TokenBudget } from '../llm/token-budget.js';
 import { RequestsRepository } from '../response/requests.repository.js';
@@ -22,7 +23,9 @@ import { detectLanguage, type ChatLanguage } from './language.js';
 import { PROMPT_VERSION } from './prompts.js';
 
 /** How long one turn may hold a conversation (a crashed turn frees it after this). */
-const TURN_LEASE_MS = 2 * 60 * 1000;
+const MIN_TURN_LEASE_MS = 2 * 60 * 1000;
+/** Model calls a turn makes at most, one after the other (safety, classify, rewrite, embed, answer). */
+const MAX_TURN_CALLS = 5;
 const APPROVAL_LOCK_ATTEMPTS = 10;
 
 const FAILURE_TEXT: Record<ChatLanguage, string> = {
@@ -62,6 +65,7 @@ export class AgentService {
     private readonly requests: RequestsRepository,
     @Inject(AGENT_CHECKPOINTER) checkpointer: BaseCheckpointSaver,
     @Inject(LLM_SETTINGS) private readonly settings: LlmSettings,
+    private readonly llm: LlmService,
     config: ConfigService<Env, true>,
   ) {
     this.graph = buildAgentGraph(tools, checkpointer);
@@ -316,8 +320,9 @@ export class AgentService {
 
     const generation: GenerationRecord = {
       promptVersion: PROMPT_VERSION,
-      provider: this.settings.provider,
-      chatModel: this.settings.chatModel,
+      // What answered: the model may have been switched since the app started. `calls` has each one.
+      provider: scope.records.at(-1)?.provider ?? this.settings.provider,
+      chatModel: scope.records.at(-1)?.model ?? this.settings.chatModel,
       ...(scope.embeddingUsed && { embeddingModel: this.settings.embeddingModel }),
       calls: scope.records,
     };
@@ -370,8 +375,10 @@ export class AgentService {
 
   /** Takes the conversation's turn lease, retrying briefly when asked to; 409 when busy. */
   private async claim(id: string, attempts = 1): Promise<Conversation> {
+    // A slow local model may take minutes: the lease must outlast the slowest turn.
+    const leaseMs = Math.max(MIN_TURN_LEASE_MS, MAX_TURN_CALLS * (await this.llm.chatTimeoutMs()));
     for (let attempt = 1; ; attempt++) {
-      const claimed = await this.conversations.claimTurn(id, TURN_LEASE_MS);
+      const claimed = await this.conversations.claimTurn(id, leaseMs);
       if (claimed) return claimed;
       if (attempt >= attempts) throw new ConflictException('The assistant is still answering in this conversation; try again shortly');
       await new Promise((resolve) => setTimeout(resolve, 500));

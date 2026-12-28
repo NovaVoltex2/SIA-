@@ -28,7 +28,7 @@ export interface LlmCallOptions {
 /**
  * The one way to the models. Every chat call: redacts personal data from the student's text,
  * trims the input to LLM_MAX_INPUT_TOKENS, caps the output at LLM_MAX_OUTPUT_TOKENS, aborts
- * after LLM_TIMEOUT_MS, charges the turn's token budget and records provider, model and usage.
+ * after LLM_TIMEOUT_MS (OLLAMA_TIMEOUT_MS for a local model), charges the turn's token budget and records provider, model and usage.
  */
 @Injectable()
 export class LlmService {
@@ -48,9 +48,14 @@ export class LlmService {
     return { provider: this.embeddings.provider, model: this.embeddings.modelName, dimensions: this.embeddings.dimensions };
   }
 
+  /** The longest one chat call can take with the model in use now. */
+  async chatTimeoutMs(): Promise<number> {
+    return (await this.chat.current()).timeoutMs ?? this.settings.timeoutMs;
+  }
+
   async complete(request: ChatRequest, options: LlmCallOptions = {}): Promise<string> {
-    return this.call(request, options, async (prepared) => {
-      const result = await this.chat.generate(prepared);
+    return this.call(request, options, async (prepared, chat) => {
+      const result = await chat.generate(prepared);
       return { value: result.text, usage: result.usage };
     });
   }
@@ -60,18 +65,19 @@ export class LlmService {
     schema: z.ZodType<T>,
     options: LlmCallOptions = {},
   ): Promise<T> {
-    return this.call(request, options, async (prepared) => {
-      const result = await this.chat.generateStructured(prepared, schema);
+    return this.call(request, options, async (prepared, chat) => {
+      const result = await chat.generateStructured(prepared, schema);
       return { value: result.value, usage: result.usage };
     });
   }
 
   /** Text chunks as the model writes them, under the same limits as `complete`. */
   async *stream(request: ChatRequest, options: LlmCallOptions = {}): AsyncGenerator<string> {
-    const { prepared, settle, started, controller, timer } = this.prepare(request, options);
+    const chat = await this.chat.current();
+    const { prepared, settle, started, controller, timer } = this.prepare(chat, request, options);
     let usage: TokenUsage = { inputTokens: estimateTokens(JSON.stringify(prepared)), outputTokens: 0 };
     try {
-      for await (const chunk of this.chat.stream(prepared)) {
+      for await (const chunk of chat.stream(prepared)) {
         if (typeof chunk === 'string') yield chunk;
         else usage = chunk.usage;
       }
@@ -96,12 +102,13 @@ export class LlmService {
   private async call<T>(
     request: ChatRequest,
     options: LlmCallOptions,
-    run: (prepared: ProviderChatRequest) => Promise<{ value: T; usage: TokenUsage }>,
+    run: (prepared: ProviderChatRequest, chat: ChatModel) => Promise<{ value: T; usage: TokenUsage }>,
   ): Promise<T> {
-    const { prepared, settle, started, controller, timer } = this.prepare(request, options);
+    const chat = await this.chat.current();
+    const { prepared, settle, started, controller, timer } = this.prepare(chat, request, options);
     let usage: TokenUsage | undefined;
     try {
-      const result = await run(prepared);
+      const result = await run(prepared, chat);
       usage = result.usage;
       return result.value;
     } catch (error) {
@@ -112,7 +119,7 @@ export class LlmService {
     }
   }
 
-  private prepare(request: ChatRequest, options: LlmCallOptions) {
+  private prepare(chat: ChatModel, request: ChatRequest, options: LlmCallOptions) {
     const prepared = this.fit({
       ...request,
       input: redactPii(request.input, options).text,
@@ -125,15 +132,16 @@ export class LlmService {
     const reserve = estimateTokens(promptText(prepared)) + prepared.maxOutputTokens;
     const release = options.budget?.reserve(request.task, reserve);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new LlmTimeoutError(request.task, this.settings.timeoutMs)), this.settings.timeoutMs);
+    const timeoutMs = chat.timeoutMs ?? this.settings.timeoutMs;
+    const timer = setTimeout(() => controller.abort(new LlmTimeoutError(request.task, timeoutMs)), timeoutMs);
     prepared.signal = controller.signal;
     const started = Date.now();
     const settle = (usage: TokenUsage, since: number, opts: LlmCallOptions) => {
       release?.(usage.inputTokens + usage.outputTokens);
       opts.records?.push({
         task: request.task,
-        provider: this.chat.provider,
-        model: this.chat.modelName,
+        provider: chat.provider,
+        model: chat.modelName,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
         latencyMs: Date.now() - since,
@@ -165,10 +173,8 @@ export class LlmService {
 
   private async withTimeout<T>(task: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(new LlmTimeoutError(task, this.settings.timeoutMs)),
-      this.settings.timeoutMs,
-    );
+    const timeoutMs = this.embeddings.timeoutMs ?? this.settings.timeoutMs;
+    const timer = setTimeout(() => controller.abort(new LlmTimeoutError(task, timeoutMs)), timeoutMs);
     try {
       return await work(controller.signal);
     } catch (error) {

@@ -303,6 +303,11 @@ export const MATRIX: Record<string, MatrixRow> = {
   // Audit trail: super admins only
   'GET /api/v1/admin/audit-logs': { expect: only('super_admin') },
 
+  // The assistant's chat model: super admins only (DELETE only restores the default)
+  'GET /api/v1/admin/ai-model': { expect: only('super_admin') },
+  'PUT /api/v1/admin/ai-model': { expect: only('super_admin') },
+  'DELETE /api/v1/admin/ai-model': { expect: only('super_admin') },
+
   // Notifications: any signed-in account, own rows only
   'GET /api/v1/notifications': { expect: SIGNED_IN },
   'GET /api/v1/notifications/unread-count': { expect: SIGNED_IN },
