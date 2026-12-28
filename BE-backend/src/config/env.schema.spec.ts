@@ -182,6 +182,14 @@ describe('envSchema', () => {
     });
   });
 
+  it('defaults and bounds the classifier history', () => {
+    expect(envSchema.parse(base).AGENT_CLASSIFIER_HISTORY_TURNS).toBe(6);
+    expect(envSchema.parse({ ...base, AGENT_CLASSIFIER_HISTORY_TURNS: '0' }).AGENT_CLASSIFIER_HISTORY_TURNS).toBe(0);
+    expect(envSchema.safeParse({ ...base, AGENT_CLASSIFIER_HISTORY_TURNS: '21' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, AGENT_CLASSIFIER_HISTORY_TURNS: '-1' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, AGENT_CLASSIFIER_HISTORY_TURNS: '2.5' }).success).toBe(false);
+  });
+
   it('rejects an unknown LLM_PROVIDER and out-of-range AI numbers', () => {
     expect(envSchema.safeParse({ ...base, LLM_PROVIDER: 'openai' }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, EMBEDDING_DIMENSIONS: '4' }).success).toBe(false);

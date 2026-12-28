@@ -1,5 +1,5 @@
 import { getConnectionToken } from '@nestjs/mongoose';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import type { Response } from 'supertest';
 import { PROMPT_VERSION } from '../src/agent/prompts.js';
 import { AuditService } from '../src/audit/audit.service.js';
@@ -230,6 +230,55 @@ describe('Assistant chat (e2e)', () => {
 
     // No consent pending any more.
     await t.http.post(`/api/v1/conversations/${id}/consent`).set(student.auth).send({ decision: 'decline' }).expect(409);
+  });
+
+  it('reads a follow-up with the earlier turns: a request for help, then what it is about', async () => {
+    const { id } = await newConversation(student);
+    const first = await send(student, id, 'I need help please, write to me at follow.up@example.cm.');
+    expect(first.message.kind).toBe('clarify');
+
+    // On its own this is a question (answered from knowledge); after the first turn it is the
+    // same request for help, now with a category, so the assistant offers the services.
+    const second = await send(student, id, 'It is about my landlord deposit.');
+    expect(second.message.kind).toBe('consent_request');
+    expect(second.message.providers.map((provider: { name: string }) => provider.name)).toContain('Chat Test Housing Office');
+    const stored = await t.app.get(ConversationsRepository).findMessage(second.message.id);
+    expect(stored?.generation?.promptVersion).toBe(PROMPT_VERSION);
+    expect(stored?.generation?.calls.map((call) => call.task)).toEqual(['safety', 'classify']);
+
+    const alone = await newConversation(student);
+    expect((await send(student, alone.id, 'It is about my landlord deposit.')).message.kind).not.toBe('consent_request');
+
+    // The second turn's state holds the first turn as history, redacted (no email).
+    const conversation = await db.collection('conversations').findOne({ _id: new Types.ObjectId(id) });
+    const thread = { thread_id: conversation!.agentThreadId };
+    const rows = [
+      ...(await db.collection('agent_checkpoints').find(thread).toArray()),
+      ...(await db.collection('agent_checkpoint_writes').find(thread).toArray()),
+    ];
+    const decoded = rows
+      .flatMap((row) => [row.checkpoint, row.value])
+      .filter(Boolean)
+      .map((value) => Buffer.from(value.buffer ?? value).toString('utf8'))
+      .join('\n');
+    expect(decoded).toContain('I need help please, write to me at');
+    expect(decoded).not.toContain('follow.up@example.cm');
+
+    // Consent files the request; its summary covers both turns, redacted.
+    const chosen = second.message.providers.find((provider: { name: string }) => provider.name === 'Chat Test Housing Office');
+    const res = await t.http
+      .post(`/api/v1/conversations/${id}/consent`)
+      .set(student.auth)
+      .send({ decision: 'accept', providerId: chosen.id, scopes: ['share_summary'] })
+      .expect(200);
+    const shared = res.body.messages[1];
+    expect(shared).toMatchObject({ kind: 'request_shared' });
+    const request = (await t.app.get(RequestsRepository).findByRef(shared.requestRef))!;
+    expect(request.summary).toContain('I need help please, write to me at [EMAIL].');
+    expect(request.summary).toContain('It is about my landlord deposit.');
+    expect(request.summary).not.toContain('follow.up@example.cm');
+    // The description stays the student's own latest message (encrypted at rest).
+    expect(request.description).toBe('It is about my landlord deposit.');
   });
 
   it('holds a sensitive request for staff approval of the summary before sharing it', async () => {
