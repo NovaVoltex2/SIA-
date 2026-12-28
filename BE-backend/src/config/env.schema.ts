@@ -113,7 +113,7 @@ export const envSchema = z.object({
   QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
 
   // ── Notifications (src/notifications) ─────────────────────────────────────
-  /** The web app, linked from emails ("sign in to view"). Unset: no link. */
+  /** The web app, linked from emails. Unset: notifications carry no link; staff invites and password reset answer 503. */
   WEB_APP_URL: blankAsUnset(z.url()),
   /** A pending email/SMS row whose message hasn't been handled after this long is enqueued again. */
   NOTIFICATIONS_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),

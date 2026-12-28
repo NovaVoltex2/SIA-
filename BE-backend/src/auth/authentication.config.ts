@@ -3,7 +3,7 @@ import type { AuthenticationModuleOptions, Duration } from '@nestjs/authenticati
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 
-/** AuthenticationModule options from validated config: bearer JWTs, rotating refresh tokens, TOTP. */
+/** AuthenticationModule options shared by the API and the worker, from validated config: bearer JWTs, rotating refresh tokens, TOTP. */
 export function authenticationOptions(
   config: ConfigService<Env, true>,
 ): AuthenticationModuleOptions {
@@ -23,6 +23,16 @@ export function authenticationOptions(
       issuer: 'SIA',
       encryption: { keys: [mfaKey(config.get('DATA_ENCRYPTION_KEY', { infer: true }))] },
     },
+  };
+}
+
+/** The API's options: password reset too, whose handler (PasswordsService) only the API has. */
+export function apiAuthenticationOptions(config: ConfigService<Env, true>): AuthenticationModuleOptions {
+  const webAppUrl = config.get('WEB_APP_URL', { infer: true });
+  return {
+    ...authenticationOptions(config),
+    // Without the web app's address there is no page to link to: the routes answer 503.
+    ...(webAppUrl && { passwordReset: { url: `${webAppUrl.replace(/\/+$/, '')}/reset-password`, ttl: '1h' as const } }),
   };
 }
 
