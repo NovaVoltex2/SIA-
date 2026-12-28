@@ -181,8 +181,8 @@ export const envSchema = z.object({
   RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),
   /**
    * Earlier messages of the conversation (student and assistant, redacted) the assistant's
-   * safety and classify steps see with the latest one, so a follow-up such as "they still
-   * haven't paid" is read with what came before. 0 turns it off. The history is also capped in
+   * safety, classify and summary steps see with the latest one, and its document search uses to
+   * complete a follow-up question, so "they still haven't paid" is read with what came before. 0 turns it off. The history is also capped in
    * tokens (src/agent/history.ts), so it stays within LLM_MAX_INPUT_TOKENS and the turn budget.
    */
   AGENT_CLASSIFIER_HISTORY_TURNS: z.coerce.number().int().min(0).max(20).default(6),

@@ -13,7 +13,7 @@ export type LlmProvider = (typeof LLM_PROVIDERS)[number];
  * What a call is for. Providers may use it (the fake answers by task); it is also recorded
  * with every assistant message.
  */
-export const LLM_TASKS = ['safety', 'classify', 'answer', 'summary'] as const;
+export const LLM_TASKS = ['safety', 'classify', 'rewrite', 'answer', 'summary'] as const;
 export type LlmTask = (typeof LLM_TASKS)[number];
 
 export interface ChatTurn {

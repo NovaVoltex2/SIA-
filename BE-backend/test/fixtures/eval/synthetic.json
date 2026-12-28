@@ -46,6 +46,24 @@
     { "question": "How do I book a counselling appointment?", "expectedDocument": "counselling", "expectedAnswerContains": ["block C"] },
     { "question": "Who allocates hostel rooms?", "expectedDocument": "hostel", "expectedAnswerContains": ["housing office"] },
     { "question": "Until what time can visitors stay in the hostel?", "expectedDocument": "hostel", "expectedAnswerContains": ["10 pm"] },
+    {
+      "history": [{ "role": "student", "content": "Can I get a fee waiver?" }, { "role": "assistant", "content": "Yes, in financial hardship." }],
+      "question": "What does it need?",
+      "expectedDocument": "fees",
+      "expectedAnswerContains": ["letter"]
+    },
+    {
+      "history": [{ "role": "student", "content": "Are visitors allowed in the hostel?" }, { "role": "assistant", "content": "Yes, if they sign the visitors book." }],
+      "question": "And when must they leave?",
+      "expectedDocument": "hostel",
+      "expectedAnswerContains": ["10 pm"]
+    },
+    {
+      "history": [{ "role": "student", "content": "Where do I pay my tuition fees?" }, { "role": "assistant", "content": "At the bursary." }],
+      "question": "How do I book a counselling appointment?",
+      "expectedDocument": "counselling",
+      "expectedAnswerContains": ["block C"]
+    },
     { "question": "Which rocket engines burn liquid hydrogen?", "expectedDocument": null },
     { "question": "Who won the football world cup in 1998?", "expectedDocument": null }
   ]

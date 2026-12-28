@@ -1,21 +1,30 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { GUARDRAILS } from '../llm/guardrails.js';
 import type { LlmSettings } from '../llm/llm.config.js';
 import { LlmService, type LlmCallOptions } from '../llm/llm.service.js';
 import { LLM_SETTINGS } from '../llm/llm.tokens.js';
-import type { ChatRequest } from '../llm/llm.types.js';
+import type { ChatRequest, ChatTurn } from '../llm/llm.types.js';
+import { rewriteOutputSchema } from '../llm/tasks.js';
 import { KnowledgeChunksRepository, type ChunkHit } from './knowledge-chunks.repository.js';
 import type { KnowledgeSearchInput } from './knowledge.schemas.js';
 import type { KnowledgeLanguage } from './knowledge.types.js';
 import { chunkHitView } from './knowledge.views.js';
 
-/** Bump when the answer prompt changes; stored with every answer. */
-export const ANSWER_PROMPT_VERSION = 'answer-2026-12-v1';
+/** Bump when the answer or rewrite prompt changes; stored with every answer. */
+export const ANSWER_PROMPT_VERSION = 'answer-2026-12-v2';
 
 export interface RetrievalOptions {
   institution?: string;
   language?: KnowledgeLanguage;
   k?: number;
+}
+
+export interface AnswerOptions extends RetrievalOptions, LlmCallOptions {
+  /**
+   * Earlier messages of the conversation, redacted (src/agent/history.ts). With any, the question
+   * is first rewritten to stand on its own (`standaloneQuestion`).
+   */
+  history?: ChatTurn[];
 }
 
 /** A source an answer relies on, as shown to students. */
@@ -52,6 +61,7 @@ const DEFAULT_K = 5;
  */
 @Injectable()
 export class RetrievalService {
+  private readonly logger = new Logger(RetrievalService.name);
   private readonly minScore: number;
 
   constructor(
@@ -91,13 +101,34 @@ export class RetrievalService {
   }
 
   /**
+   * The question with what it takes from earlier messages written in ("and the deadline?" after a
+   * question on fee waivers → "What is the deadline to apply for a fee waiver?"), so both the
+   * vector search and the answer work from one self-contained question. Earlier messages never
+   * reach the answer prompt: an old reply can't pass for a source.
+   *
+   * Without history there is no model call. If the call fails, times out or is over the turn's
+   * budget, the question is used as the student wrote it.
+   */
+  async standaloneQuestion(question: string, history: ChatTurn[] = [], options: LlmCallOptions = {}): Promise<string> {
+    if (!history.length) return question;
+    try {
+      const { question: rewritten } = await this.llm.structured(rewriteRequest(question, history), rewriteOutputSchema, options);
+      return rewritten.trim() || question;
+    } catch (error) {
+      this.logger.warn(`Question rewrite failed, searching with the latest message: ${(error as Error).message}`);
+      return question;
+    }
+  }
+
+  /**
    * The model request for a grounded answer, or null when nothing relevant was found.
    * The agent streams it; `answer()` runs it in one go.
    */
   async prepareAnswer(
-    question: string,
-    options: RetrievalOptions & Pick<LlmCallOptions, 'knownNames'> = {},
+    latest: string,
+    options: AnswerOptions = {},
   ): Promise<{ hits: ChunkHit[]; request: ChatRequest | null }> {
+    const question = await this.standaloneQuestion(latest, options.history, options);
     const hits = await this.search(question, options);
     if (!hits.length) return { hits, request: null };
     const context = [
@@ -136,7 +167,7 @@ If the sources do not answer the question, reply exactly: I don't know.`,
   /** A grounded answer with citations, or NO_ANSWER. */
   async answer(
     question: string,
-    options: RetrievalOptions & LlmCallOptions = {},
+    options: AnswerOptions = {},
   ): Promise<GroundedAnswer> {
     const language = options.language ?? 'en';
     const { hits, request } = await this.prepareAnswer(question, options);
@@ -160,6 +191,20 @@ If the sources do not answer the question, reply exactly: I don't know.`,
       ...(options.language && { language: options.language }),
     });
   }
+}
+
+function rewriteRequest(question: string, history: ChatTurn[]): ChatRequest {
+  return {
+    task: 'rewrite',
+    system: `${GUARDRAILS}
+
+Rewrite the student's latest message as one question that can be understood without the conversation. It is used to search the university's documents.
+- Replace words that refer to earlier messages ("it", "that", "the deadline") with what they refer to.
+- If the latest message already stands on its own, or changes the subject, return it unchanged.
+- Keep its language and meaning. Do not answer it, and add nothing the student did not say or ask about.`,
+    input: question,
+    history,
+  };
 }
 
 function sourceLabel(hit: ChunkHit): string {

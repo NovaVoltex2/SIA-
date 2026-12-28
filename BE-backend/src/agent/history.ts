@@ -4,7 +4,7 @@ import type { ChatTurn } from '../llm/llm.types.js';
 import { estimateTokens } from '../llm/text.js';
 
 /**
- * The earlier messages the safety and classify steps read with the student's latest one, so a
+ * The earlier messages the safety, classify, question-rewrite and summary steps read with the student's latest one, so a
  * follow-up ("they still haven't paid") is understood with what came before ("it's about my
  * scholarship"). Built from the stored conversation when a turn starts and redacted the same way
  * as the turn's own text before it enters graph state, so checkpoints never hold the student's
@@ -23,8 +23,9 @@ export const MAX_HISTORY_TURN_TOKENS = 300;
 
 /**
  * The history cap: a quarter of one call's input (LLM_MAX_INPUT_TOKENS) and a tenth of the turn's
- * budget (LLM_TURN_TOKEN_BUDGET), whichever is smaller. Two calls carry it (safety and classify),
- * so a turn spends at most a fifth of its budget on history and the answer keeps the rest.
+ * budget (LLM_TURN_TOKEN_BUDGET), whichever is smaller. At most three calls of a turn carry it
+ * (safety and classify, then the question rewrite or the summary), so a turn spends at most three
+ * tenths of its budget on history and the answer keeps the rest.
  */
 export function historySettings(maxTurns: number, llm: Pick<LlmSettings, 'maxInputTokens' | 'turnTokenBudget'>): HistorySettings {
   return { maxTurns, maxTokens: Math.min(Math.floor(llm.maxInputTokens / 4), Math.floor(llm.turnTokenBudget / 10)) };

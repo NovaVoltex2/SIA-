@@ -32,6 +32,12 @@ export const summaryOutputSchema = z.object({
 });
 export type SummaryOutput = z.infer<typeof summaryOutputSchema>;
 
+/** `rewrite`: a follow-up question rewritten so it can be searched and answered on its own. */
+export const rewriteOutputSchema = z.object({
+  question: z.string().max(1000),
+});
+export type RewriteOutput = z.infer<typeof rewriteOutputSchema>;
+
 /**
  * Prompt layouts the fake model reads back (and Gemini reads as plain instructions):
  * - category lists: one `- <slug>: <label>. <description>` line per category;
