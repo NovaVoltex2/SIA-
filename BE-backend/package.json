@@ -28,6 +28,7 @@
     "infra:init": "nest build && node --env-file-if-exists=.env dist/cli/infra-init.js",
     "eval:rag": "nest build && node --env-file-if-exists=.env dist/cli/eval-rag.js",
     "eval:classify": "nest build && node --env-file-if-exists=.env dist/cli/eval-classify.js",
+    "load:seed": "nest build && node --env-file-if-exists=.env dist/cli/load-seed.js",
     "infra:check": "sh ../infra/local/check.sh"
   },
   "dependencies": {

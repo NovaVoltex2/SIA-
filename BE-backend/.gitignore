@@ -57,3 +57,7 @@ pids
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Load tests: access tokens written by `pnpm run load:seed`, and k6 summaries
+/load/.fixtures.json
+/load/results/
