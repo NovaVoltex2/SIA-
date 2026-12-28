@@ -1,6 +1,6 @@
-import { AuthModule } from './auth/auth.module.js';
-import { AuthStoresModule } from './auth/auth-stores.module.js';
-import { WorkerModule } from './worker.module.js';
+import { AuthModule } from '../src/auth/auth.module.js';
+import { AuthStoresModule } from '../src/auth/auth-stores.module.js';
+import { WorkerModule } from '../src/worker.module.js';
 
 const importsOf = (module: object) => Reflect.getMetadata('imports', module) as unknown[];
 
