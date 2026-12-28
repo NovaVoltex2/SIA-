@@ -18,6 +18,10 @@ export interface NewRequest {
   title: string;
   description: string;
   history: HistoryEntry[];
+  /** A summary drafted by the assistant (Phase 3), shared with providers in place of the description. */
+  summary?: string;
+  /** The assistant conversation the request came from. */
+  conversationId?: string;
 }
 
 export interface RequestListQuery {
@@ -123,6 +127,15 @@ export class RequestsRepository implements OnModuleInit {
     }
     const row = await this.requests
       .findOneAndUpdate({ _id: id, status: from }, update, { new: true, runValidators: true })
+      .lean<RequestRow>();
+    return row ? this.toRequest(row) : null;
+  }
+
+  /** Replaces the summary (staff-approved or edited version of the assistant's draft). */
+  async setSummary(id: string, summary: string): Promise<AssistanceRequest | null> {
+    if (!isValidObjectId(id)) return null;
+    const row = await this.requests
+      .findByIdAndUpdate(id, { $set: { summary } }, { new: true, runValidators: true })
       .lean<RequestRow>();
     return row ? this.toRequest(row) : null;
   }

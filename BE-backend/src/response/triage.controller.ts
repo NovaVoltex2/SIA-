@@ -20,6 +20,7 @@ import {
   type TriageQuery,
 } from './response.schemas.js';
 import { TriageService } from './triage.service.js';
+import { Audited } from '../audit/audited.decorator.js';
 
 @ApiTags('triage')
 @ApiBearerAuth()
@@ -32,11 +33,13 @@ export class TriageController {
   constructor(private readonly triage: TriageService) {}
 
   @Get()
+  @Audited('request.listed', { resourceType: 'assistance_request' })
   list(@Query({ schema: triageQuerySchema }) query: TriageQuery) {
     return this.triage.list(query);
   }
 
   @Get(':ref')
+  @Audited('request.viewed', { resourceType: 'assistance_request', idParam: 'ref' })
   get(@Param('ref', { schema: requestRef }) ref: string) {
     return this.triage.get(ref);
   }
@@ -80,6 +83,7 @@ export class TriageController {
 
   /** Every provider's case notes: rights officers only (403 for admins). */
   @Get(':ref/notes')
+  @Audited('case_note.listed', { resourceType: 'assistance_request', idParam: 'ref' })
   notes(@Param('ref', { schema: requestRef }) ref: string) {
     return this.triage.notes(ref);
   }

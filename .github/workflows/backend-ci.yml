@@ -6,7 +6,7 @@ on:
       - 'BE-backend/**'
       - '.github/workflows/backend-ci.yml'
   push:
-    branches: [main]
+    branches: [main, BE-develop]
     paths:
       - 'BE-backend/**'
       - '.github/workflows/backend-ci.yml'
@@ -38,8 +38,36 @@ jobs:
           --health-timeout 5s
           --health-retries 30
           --health-start-period 20s
+      # Local AWS emulators, the same images as docker-compose.yml (docs/INFRASTRUCTURE_PLAN.md).
+      s3:
+        image: rustfs/rustfs:latest
+        ports:
+          - 9000:9000
+        env:
+          RUSTFS_ACCESS_KEY: sialocal
+          RUSTFS_SECRET_KEY: sialocalsecret
+          RUSTFS_REGION: eu-west-1
+      sqs:
+        image: softwaremill/elasticmq-native:latest
+        ports:
+          - 9324:9324
+      mail:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/sia_test?directConnection=true
+      AWS_REGION: eu-west-1
+      AWS_ACCESS_KEY_ID: sialocal
+      AWS_SECRET_ACCESS_KEY: sialocalsecret
+      AWS_ENDPOINT_URL_S3: http://127.0.0.1:9000
+      AWS_ENDPOINT_URL_SQS: http://127.0.0.1:9324
+      S3_FORCE_PATH_STYLE: 'true'
+      S3_BUCKET_DOCUMENTS: sia-documents-test
+      SQS_QUEUE_URL_NOTIFICATIONS: http://127.0.0.1:9324/000000000000/sia-notifications-test
+      SQS_QUEUE_URL_JOBS: http://127.0.0.1:9324/000000000000/sia-jobs-test
+      SMTP_URL: smtp://127.0.0.1:1025
     steps:
       - uses: actions/checkout@v7
 
@@ -57,6 +85,10 @@ jobs:
       - run: pnpm run lint
       - run: pnpm run typecheck
       - run: pnpm run test:cov
+      - name: Create the test bucket and queues on the emulators
+        run: |
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:9000/ && break; sleep 2; done
+          pnpm run infra:init
       - run: pnpm run test:e2e
       - run: pnpm run build
 

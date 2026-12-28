@@ -50,6 +50,11 @@ export class UsersRepository implements OnModuleInit {
     return row ? toUser(row) : null;
   }
 
+  /** Whether an account (of any status) uses this email. */
+  async emailTaken(email: string): Promise<boolean> {
+    return (await this.users.exists({ email: normalizeEmail(email) })) !== null;
+  }
+
   /** For sign-in only: the user together with their hash. */
   async findCredentials(
     email: string,
@@ -97,6 +102,60 @@ export class UsersRepository implements OnModuleInit {
       items: page.map(toUser),
       nextCursor: rows.length > query.limit ? page[page.length - 1]._id.toString() : null,
     };
+  }
+
+  /**
+   * Ids of active accounts with this role and/or provider: who to notify (a provider's staff,
+   * the rights officers). Capped, since notifications fan out to every id.
+   */
+  async findActiveIds(query: { role?: Role; providerId?: string }, limit = 500): Promise<string[]> {
+    const filter: QueryFilter<UserEntity> = { status: 'active' };
+    if (query.role) filter.roles = query.role;
+    if (query.providerId) filter.providerId = query.providerId;
+    const rows = await this.users.find(filter).select('_id').limit(limit).lean<{ _id: { toString(): string } }[]>();
+    return rows.map((row) => row._id.toString());
+  }
+
+  /** The active student linked to a WhatsApp number (src/whatsapp). */
+  async findByWhatsappWaId(waId: string): Promise<User | null> {
+    const row = await this.users
+      .findOne({ whatsappWaId: waId, status: 'active', roles: 'student' })
+      .lean<UserRow>();
+    return row ? toUser(row) : null;
+  }
+
+  /** The WhatsApp number linked to this account, if any (notifications). */
+  async findWhatsappWaId(userId: string): Promise<string | null> {
+    if (!isValidObjectId(userId)) return null;
+    const row = await this.users.findById(userId).select({ whatsappWaId: 1 }).lean<{ whatsappWaId?: string }>();
+    return row?.whatsappWaId ?? null;
+  }
+
+  /**
+   * Links a WhatsApp number to an account, moving it off any other account first (a number
+   * belongs to one account; the newest proof of possession wins). Replaces the account's
+   * previous number.
+   */
+  async linkWhatsappWaId(userId: string, waId: string): Promise<User | null> {
+    if (!isValidObjectId(userId)) return null;
+    await this.users.updateMany(
+      { whatsappWaId: waId, _id: { $ne: userId } },
+      { $unset: { whatsappWaId: 1 } },
+    );
+    const row = await this.users
+      .findByIdAndUpdate(userId, { $set: { whatsappWaId: waId } }, { new: true })
+      .lean<UserRow>();
+    return row ? toUser(row) : null;
+  }
+
+  /** Removes the account's WhatsApp number. True when there was one. */
+  async unlinkWhatsappWaId(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    const result = await this.users.updateOne(
+      { _id: userId, whatsappWaId: { $exists: true } },
+      { $unset: { whatsappWaId: 1 } },
+    );
+    return result.modifiedCount === 1;
   }
 
   async countByRole(role: Role): Promise<number> {

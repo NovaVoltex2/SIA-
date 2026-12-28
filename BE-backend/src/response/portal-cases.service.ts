@@ -135,6 +135,7 @@ export class PortalCasesService {
       type: input.type,
       body: input.body,
     });
+    this.workflow.emit(ResponseEvents.caseNoteCreated, request, actor.id, undefined, { noteId: note.id });
     return noteView(note, await this.providers.findManyByIds([note.providerId]));
   }
 

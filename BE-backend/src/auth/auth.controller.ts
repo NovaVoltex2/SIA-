@@ -19,6 +19,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { AuditService } from '../audit/audit.service.js';
 import { UsersRepository } from '../users/users.repository.js';
 import type { User } from '../users/user.types.js';
 import {
@@ -29,10 +30,9 @@ import {
   type RegisterInput,
   type SignInInput,
 } from './auth.schemas.js';
+import { AUTH_THROTTLE } from './auth.throttle.js';
 import { CredentialsService } from './credentials.service.js';
 
-/** Stricter than the global limit: these routes are what attackers guess against. Per client IP. */
-const AUTH_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 const INVALID_CREDENTIALS = 'Invalid email or password';
 
 @ApiTags('auth')
@@ -43,6 +43,7 @@ export class AuthController {
     private readonly credentials: CredentialsService,
     private readonly tokens: TokenService,
     private readonly users: UsersRepository,
+    private readonly audit: AuditService,
   ) {}
 
   /** Student self-registration. Staff accounts are created by admins. */
@@ -77,7 +78,16 @@ export class AuthController {
   async signIn(@Body({ schema: signInSchema }) body: SignInInput) {
     const user = await this.credentials.verify(body.email, body.password);
     // Same answer for an unknown email, a wrong password and a disabled account.
-    if (!user) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!user) {
+      // The attempted address isn't stored: it may be a typo, or a password typed in the wrong field.
+      void this.audit.record({
+        action: 'auth.sign_in_failed',
+        outcome: 'failure',
+        actorId: null,
+        resourceType: 'session',
+      });
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
     const tokens = await this.tokens.issue(user.id, { method: 'password' });
     await this.users.touchLastLogin(user.id);
     return { user, ...tokens };

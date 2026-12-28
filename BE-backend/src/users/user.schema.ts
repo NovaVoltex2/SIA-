@@ -45,6 +45,13 @@ export class UserEntity {
   @Prop({ type: Date })
   lastLoginAt?: Date;
 
+  /**
+   * The WhatsApp number (international digits, or `lid:<id>`) linked by OTP from the web app
+   * (src/whatsapp). Kept out of `User` so it never appears in API answers.
+   */
+  @Prop({ type: String })
+  whatsappWaId?: string;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -52,3 +59,8 @@ export class UserEntity {
 export type UserDocument = HydratedDocument<UserEntity>;
 export const UserSchema = SchemaFactory.createForClass(UserEntity);
 UserSchema.index({ roles: 1, _id: 1 });
+/** One account per WhatsApp number. */
+UserSchema.index(
+  { whatsappWaId: 1 },
+  { unique: true, partialFilterExpression: { whatsappWaId: { $type: 'string' } } },
+);
