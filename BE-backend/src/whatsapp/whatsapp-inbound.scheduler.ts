@@ -14,7 +14,12 @@ export interface WhatsAppInboundJob {
  * an abstract class so tests or another transport can rebind it.
  */
 export abstract class WhatsAppInboundScheduler {
-  abstract schedule(job: WhatsAppInboundJob): Promise<void>;
+  /**
+   * `sweep` is set when the sweeper sends the job again (1, 2…): it gets its own queue id, since
+   * the first job's id may already be in the processed-id store (a copy that found the row
+   * claimed and returned) and would be skipped.
+   */
+  abstract schedule(job: WhatsAppInboundJob, options?: { sweep?: number }): Promise<void>;
 }
 
 /**
@@ -27,8 +32,11 @@ export class QueueWhatsAppInboundScheduler extends WhatsAppInboundScheduler {
     super();
   }
 
-  async schedule(job: WhatsAppInboundJob): Promise<void> {
-    await this.queue.send('jobs', WHATSAPP_INBOUND_JOB, job, { dedupeId: `whatsapp-inbound:${job.messageId}` });
+  async schedule(job: WhatsAppInboundJob, options: { sweep?: number } = {}): Promise<void> {
+    const suffix = options.sweep ? `:sweep-${options.sweep}` : '';
+    await this.queue.send('jobs', WHATSAPP_INBOUND_JOB, job, {
+      dedupeId: `whatsapp-inbound:${job.messageId}${suffix}`,
+    });
   }
 }
 

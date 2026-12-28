@@ -70,12 +70,42 @@ export class WhatsAppMessageEntity {
   @Prop({ type: Date })
   claimedAt?: Date;
 
+  /** Inbound: how many times the sweeper re-enqueued it, and when last (MAX_INBOUND_SWEEPS). */
+  @Prop({ type: Number })
+  sweepCount?: number;
+
+  @Prop({ type: Date })
+  lastSweptAt?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
 export const WhatsAppMessageSchema = SchemaFactory.createForClass(WhatsAppMessageEntity);
 /** A number's history, newest first (onboarding throttle, later the conversation view). */
 WhatsAppMessageSchema.index({ waId: 1, direction: 1, createdAt: -1 });
+/** The inbound sweeper's scan: unprocessed inbound messages, oldest first. */
+WhatsAppMessageSchema.index(
+  { status: 1, createdAt: 1 },
+  { partialFilterExpression: { direction: 'inbound' } },
+);
+
+/**
+ * Outbound rate-limit counters (`WhatsAppRateLimiter`): one document per key and minute,
+ * shared by every instance, removed by TTL. Keys are `global` or `to:<sha256 of the number>`.
+ */
+@Schema({ collection: 'whatsapp_rate_counters', timestamps: false, versionKey: false })
+export class WhatsAppRateCounterEntity {
+  /** `<key>:<window start ms>`. */
+  @Prop({ type: String, required: true })
+  _id: string;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  count: number;
+
+  @Prop({ type: Date, required: true, expires: 0 })
+  expiresAt: Date;
+}
+export const WhatsAppRateCounterSchema = SchemaFactory.createForClass(WhatsAppRateCounterEntity);
 
 /** One-time codes a student asks for in the web app to link their WhatsApp number. */
 @Schema({ collection: 'whatsapp_link_codes', timestamps: true })

@@ -146,6 +146,12 @@ export const envSchema = z.object({
    * Without it, webhooks are refused in production and accepted with a warning otherwise.
    */
   WUZAPI_WEBHOOK_HMAC_KEY: blankAsUnset(z.string().min(32, 'must be at least 32 characters')),
+  /** Inbound messages still unprocessed after this many minutes are enqueued again (sweeper). */
+  WHATSAPP_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
+  /** Outbound messages per recipient per minute (anti-spam: WuzAPI numbers can be banned). */
+  WHATSAPP_MAX_OUTBOUND_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
+  /** Outbound messages per minute for the whole number, across every instance. */
+  WHATSAPP_MAX_OUTBOUND_GLOBAL_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(60),
 
   // ── AI (SIA Intelligence): Gemini in production, a deterministic fake elsewhere ──
   /**

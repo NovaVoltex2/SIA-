@@ -156,6 +156,21 @@ export class NotificationsRepository implements OnModuleInit {
   }
 
   /**
+   * Postpones a claimed row to `until` without spending the attempt: unlocked, still pending,
+   * and no longer marked enqueued, so the sweeper sends it again once it is due.
+   */
+  async defer(id: string, until: Date, reason: string) {
+    await this.notifications.updateOne(
+      { _id: id, status: 'pending' },
+      {
+        $set: { notBefore: until, lastError: reason },
+        $unset: { lockedUntil: '', enqueuedAt: '' },
+        $inc: { attempts: -1 },
+      },
+    );
+  }
+
+  /**
    * Rows the sweeper should enqueue again: pending external rows that are due, not locked,
    * with attempts left, and not enqueued since `staleBefore` (or never: held by quiet hours,
    * or the first send to SQS failed).
@@ -229,7 +244,7 @@ export function toNotification(row: NotificationRow): Notification {
     userId: row.userId,
     channel: row.channel,
     templateKey: row.templateKey,
-    data: { ref: row.data.ref },
+    data: { ref: row.data?.ref ?? '' },
     priority: row.priority,
     status: row.status,
     attempts: row.attempts,

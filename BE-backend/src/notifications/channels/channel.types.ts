@@ -11,7 +11,12 @@ export interface Recipient {
 export type DeliveryOutcome =
   | { status: 'sent'; providerMessageId?: string }
   /** The channel can't reach this user (not configured, no phone…): final, not retried. */
-  | { status: 'skipped'; reason: string };
+  | { status: 'skipped'; reason: string }
+  /**
+   * Not now (e.g. the WhatsApp rate limit): the row stays pending until `until`, the attempt
+   * isn't counted, and the sweeper enqueues it again once it is due.
+   */
+  | { status: 'deferred'; until: Date; reason: string };
 
 /** Retrying won't help (invalid number, rejected sender): the row is marked `failed` at once. */
 export class PermanentDeliveryError extends Error {

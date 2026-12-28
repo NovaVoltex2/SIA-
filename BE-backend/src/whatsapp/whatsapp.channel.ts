@@ -41,6 +41,26 @@ export interface SessionStatus {
   loggedIn: boolean;
 }
 
+/** What pairing needs next, for the admin re-pair routes. */
+export interface PairingQr {
+  /** A `data:image/png;base64,…` URL to show and scan from the phone (WhatsApp → Linked devices). */
+  image: string;
+}
+
+/**
+ * The session is in a state the action doesn't apply to (already paired, not connected…).
+ * `reason` is a fixed word for the API answer.
+ */
+export class WhatsAppSessionStateError extends Error {
+  constructor(
+    readonly reason: 'already_logged_in' | 'not_connected' | 'not_logged_in' | 'qr_not_ready',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WhatsAppSessionStateError';
+  }
+}
+
 /** The channel isn't configured: nothing was sent. */
 export class WhatsAppDisabledError extends Error {
   constructor() {
@@ -74,4 +94,13 @@ export abstract class WhatsAppChannel {
   /** Shows "typing…" in the chat until a message is sent or `paused`. */
   abstract setTyping(to: WhatsAppRecipient, state: 'composing' | 'paused'): Promise<void>;
   abstract sessionStatus(): Promise<SessionStatus>;
+
+  // Re-pairing (admin routes). A Cloud API adapter has no QR session: it would throw
+  // `WhatsAppSessionStateError` or a gateway error from these.
+  /** Connects the gateway to WhatsApp (already connected counts as success). */
+  abstract connect(): Promise<void>;
+  /** The QR to pair the number; only while connected and not logged in. */
+  abstract pairingQr(): Promise<PairingQr>;
+  /** Unpairs the number (a new QR pairing is then needed). */
+  abstract logout(): Promise<void>;
 }

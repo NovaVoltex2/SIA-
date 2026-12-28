@@ -5,7 +5,9 @@ import {
   WhatsAppChannel,
   WhatsAppDisabledError,
   WhatsAppGatewayError,
+  WhatsAppSessionStateError,
   type OutboundMedia,
+  type PairingQr,
   type ReadTarget,
   type SentMessage,
   type SessionStatus,
@@ -33,6 +35,11 @@ interface WuzapiEnvelope<T> {
  * `/chat/markread` `{Id[], ChatPhone, SenderPhone}`; `/chat/presence` `{Phone, State}`;
  * `GET /session/status` → `data.connected`, `data.loggedIn`.
  * `Phone` accepts digits or a full JID (WuzAPI parseJID).
+ * Re-pairing, from v1.1.2 handlers.go (source-derived, not yet checked against a live gateway):
+ * `POST /session/connect` `{Subscribe[], Immediate}` (409 "already connected"); `GET /session/qr`
+ * → `data.QRCode` (a `data:image/png;base64,…` URL; 500 "not connected", "already logged in",
+ * "no session"); `POST /session/logout` → `data.Details` (500 "…not logged in", "…not connected",
+ * "no session").
  */
 @Injectable()
 export class WuzapiWhatsAppChannel extends WhatsAppChannel {
@@ -96,6 +103,38 @@ export class WuzapiWhatsAppChannel extends WhatsAppChannel {
     };
   }
 
+  async connect(): Promise<void> {
+    try {
+      // The events SIA handles (plan §3); Immediate: answer without WuzAPI's 10 s wait.
+      await this.call('POST', '/session/connect', { Subscribe: ['Message', 'ReadReceipt'], Immediate: true });
+    } catch (error) {
+      if (error instanceof WhatsAppGatewayError && /already connected/i.test(error.message)) return;
+      throw error;
+    }
+  }
+
+  async pairingQr(): Promise<PairingQr> {
+    let data: Record<string, unknown> | undefined;
+    try {
+      data = await this.call<Record<string, unknown>>('GET', '/session/qr');
+    } catch (error) {
+      throw sessionStateError(error);
+    }
+    const image = typeof data?.QRCode === 'string' ? data.QRCode : '';
+    if (!image) {
+      throw new WhatsAppSessionStateError('qr_not_ready', 'The gateway has no QR code yet: try again in a few seconds');
+    }
+    return { image };
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.call('POST', '/session/logout');
+    } catch (error) {
+      throw sessionStateError(error);
+    }
+  }
+
   private async call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T | undefined> {
     if (!this.enabled) throw new WhatsAppDisabledError();
     let response: Response;
@@ -126,6 +165,21 @@ export class WuzapiWhatsAppChannel extends WhatsAppChannel {
     }
     return envelope.data;
   }
+}
+
+/** WuzAPI answers 500 with these words when the session isn't in the right state. */
+function sessionStateError(error: unknown): unknown {
+  if (!(error instanceof WhatsAppGatewayError)) return error;
+  if (/already logged in/i.test(error.message)) {
+    return new WhatsAppSessionStateError('already_logged_in', 'The number is already paired');
+  }
+  if (/not logged in/i.test(error.message)) {
+    return new WhatsAppSessionStateError('not_logged_in', 'The number is not paired');
+  }
+  if (/not connected|no session/i.test(error.message)) {
+    return new WhatsAppSessionStateError('not_connected', 'The gateway is not connected: connect first');
+  }
+  return error;
 }
 
 /** `+237…` → `237…`; JIDs unchanged. */

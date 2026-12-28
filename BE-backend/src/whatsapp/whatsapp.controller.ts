@@ -1,16 +1,24 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
+  ApiBadGatewayResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiExcludeEndpoint,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Audited } from '../audit/audited.decorator.js';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { User } from '../users/user.types.js';
+import { WhatsAppAdminService } from './whatsapp-admin.service.js';
+import { WhatsAppChannel } from './whatsapp.channel.js';
 import { WhatsAppLinkService } from './whatsapp-link.service.js';
 import { WhatsAppWebhookService } from './whatsapp-webhook.service.js';
 import { WhatsAppPolicy } from './whatsapp.policy.js';
@@ -46,7 +54,31 @@ export class WhatsAppWebhookController {
 @ApiForbiddenResponse({ description: 'Not a student' })
 @Controller('me/whatsapp')
 export class MyWhatsAppController {
-  constructor(private readonly links: WhatsAppLinkService) {}
+  constructor(
+    private readonly links: WhatsAppLinkService,
+    private readonly channel: WhatsAppChannel,
+  ) {}
+
+  /** Whether a number is linked (never which one), and whether SIA's WhatsApp is set up at all. */
+  @Can(WhatsAppPolicy, 'link')
+  @Get()
+  @ApiOkResponse({ description: '{ linked, available }' })
+  async status(@CurrentUser() user: User) {
+    return { linked: await this.links.isLinked(user.id), available: this.channel.enabled };
+  }
+
+  /**
+   * Unlinks the student's number: SIA no longer answers it as them and WhatsApp notifications
+   * stop (`skipped`). Requests and conversations stay. 204 whether or not one was linked.
+   * Audited through the `whatsapp.number_unlinked` event.
+   */
+  @Can(WhatsAppPolicy, 'link')
+  @Delete()
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'No number is linked any more' })
+  async unlink(@CurrentUser() user: User): Promise<void> {
+    await this.links.unlink(user.id);
+  }
 
   /**
    * A 6-digit code, valid 10 minutes and once, to send from WhatsApp as `LINK <code>`.
@@ -68,5 +100,66 @@ export class MyWhatsAppController {
         fr: `Envoyez « LIER ${code} » à SIA sur WhatsApp dans les 10 minutes.`,
       },
     };
+  }
+}
+
+const SESSION = { resourceType: 'whatsapp_session' } as const;
+
+/**
+ * Re-pairing SIA's WhatsApp number from the admin portal (plan §7), for admins and super
+ * admins: check the status, connect the gateway, fetch the QR and scan it from the SIA phone
+ * (WhatsApp → Linked devices), or log the number out. 503 while the channel isn't configured
+ * (the status answers `enabled: false` instead), 409 when the session isn't in the right state,
+ * 502 when the gateway fails. Every call is audited.
+ */
+@ApiTags('admin: whatsapp')
+@ApiBearerAuth()
+@ApiForbiddenResponse({ description: 'Not an admin' })
+@ApiServiceUnavailableResponse({ description: 'The WhatsApp channel is not configured' })
+@ApiBadGatewayResponse({ description: 'The gateway refused or did not answer' })
+@Can(WhatsAppPolicy, 'manage')
+@Controller('admin/whatsapp')
+export class AdminWhatsAppController {
+  constructor(private readonly admin: WhatsAppAdminService) {}
+
+  @Get('status')
+  @ApiOkResponse({ description: '{ provider, enabled, reachable, connected, loggedIn }' })
+  @Audited('whatsapp.status_viewed', SESSION)
+  status() {
+    return this.admin.status();
+  }
+
+  /** Connects the gateway to WhatsApp (needed before a QR exists). Already connected is fine. */
+  @Post('connect')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'The status after connecting' })
+  @Audited('whatsapp.session_connected', SESSION)
+  connect() {
+    return this.admin.connect();
+  }
+
+  /**
+   * The pairing QR as `{ image: "data:image/png;base64,…" }`, straight from the gateway and
+   * never cached (it pairs the number to whoever scans it). It changes every few seconds:
+   * poll it until the status says `loggedIn`.
+   */
+  @Get('qr')
+  @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
+  @ApiOkResponse({ description: '{ image } (a PNG data URL)' })
+  @ApiConflictResponse({ description: 'Already paired, not connected, or no QR yet' })
+  @Audited('whatsapp.qr_viewed', SESSION)
+  qr() {
+    return this.admin.qr();
+  }
+
+  /** Unpairs the number; WhatsApp stops working until it is paired again by QR. */
+  @Post('logout')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'The status after logging out' })
+  @ApiConflictResponse({ description: 'The number is not paired or the gateway is not connected' })
+  @Audited('whatsapp.session_logged_out', SESSION)
+  logout() {
+    return this.admin.logout();
   }
 }

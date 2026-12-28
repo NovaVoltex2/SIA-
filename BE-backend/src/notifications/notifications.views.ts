@@ -7,7 +7,7 @@ export function toNotificationView(notification: Notification, language: Languag
   return {
     id: notification.id,
     type: notification.templateKey,
-    ref: notification.data.ref,
+    ref: notification.data.ref || null,
     title,
     body,
     priority: notification.priority,

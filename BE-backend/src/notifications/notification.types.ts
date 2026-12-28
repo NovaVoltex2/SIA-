@@ -48,12 +48,26 @@ export const TEMPLATE_KEYS = [
   'follow_up.resolved_check_in', // student: is the issue solved?
   'follow_up.check_in', // student: a check-in (staff or assistant)
   'follow_up.provider_check_in', // provider staff: a check-in set by staff
+  // Operations (no request): admins and super admins.
+  'whatsapp.session_lost', // SIA's WhatsApp number must be paired again
+  'whatsapp.session_restored', // it works again
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
 /**
- * The only data a notification may carry: the request reference. Adding a field here means
- * checking that it is safe on a lock screen, in an inbox preview and in an SMS log.
+ * Templates about the platform rather than a request: they carry no ref (`data.ref` is empty)
+ * and interpolate nothing at all.
+ */
+export const SYSTEM_TEMPLATE_KEYS = ['whatsapp.session_lost', 'whatsapp.session_restored'] as const satisfies readonly TemplateKey[];
+
+export function isSystemTemplate(key: TemplateKey): boolean {
+  return (SYSTEM_TEMPLATE_KEYS as readonly TemplateKey[]).includes(key);
+}
+
+/**
+ * The only data a notification may carry: the request reference (empty for system templates).
+ * Adding a field here means checking that it is safe on a lock screen, in an inbox preview and
+ * in an SMS log.
  */
 export interface NotificationData {
   ref: string;

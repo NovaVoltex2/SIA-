@@ -55,6 +55,18 @@ describe('whatsappEntry', () => {
       meta: { reason: 'invalid_code' },
     });
   });
+
+  it('credits an unlink to the student and records the session going and coming back', () => {
+    expect(whatsappEntry('whatsapp.number_unlinked', { userId: 'u1' })).toMatchObject({
+      actorId: 'u1',
+      resourceType: 'user',
+      resourceId: 'u1',
+    });
+    expect(whatsappEntry('whatsapp.session_lost', {})).toMatchObject({ outcome: 'failure', resourceType: 'whatsapp_session' });
+    const restored = whatsappEntry('whatsapp.session_restored', {});
+    expect(restored).toMatchObject({ actorId: 'system', resourceType: 'whatsapp_session' });
+    expect(restored.outcome).toBeUndefined();
+  });
 });
 
 describe('followUpEntry', () => {

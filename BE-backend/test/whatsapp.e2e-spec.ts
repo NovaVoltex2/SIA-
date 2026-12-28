@@ -1,16 +1,23 @@
 import { CreateQueueCommand, DeleteQueueCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Storage } from '@nestjs/storage';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../src/audit/audit.service.js';
 import { clientOptions, sqsConfig } from '../src/aws/aws.config.js';
 import { envSchema, type Env } from '../src/config/env.schema.js';
 import { DOCUMENTS_DISK } from '../src/files/documents.disk.js';
+import { NotificationsService } from '../src/notifications/notifications.service.js';
 import { QUEUE_OPTIONS, type QueueOptions } from '../src/queue/queue.types.js';
+import { UsersRepository } from '../src/users/users.repository.js';
 import { hashLinkCode, linkCodeKey } from '../src/whatsapp/link-code.js';
 import { LinkCodesRepository } from '../src/whatsapp/link-codes.repository.js';
+import { WhatsAppChannel } from '../src/whatsapp/whatsapp.channel.js';
+import { WhatsAppInboundSweep } from '../src/whatsapp/whatsapp-inbound.sweeper.js';
+import { WhatsAppMessagesRepository } from '../src/whatsapp/whatsapp-messages.repository.js';
+import { WhatsAppEvents } from '../src/whatsapp/whatsapp.types.js';
 import { wuzapiSignature } from '../src/whatsapp/wuzapi/wuzapi-webhook.js';
 import { fakeCameroonNumber, messageEvent, messageId, receiptEvent, SIA_NUMBER, TINY_PNG } from './fixtures/wuzapi.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
@@ -23,6 +30,8 @@ const { WUZAPI_URL, HMAC_KEY } = vi.hoisted(() => {
   process.env.WUZAPI_WEBHOOK_HMAC_KEY = values.HMAC_KEY;
   return values;
 });
+
+const FAKE_QR = `data:image/png;base64,${Buffer.from('not a real qr').toString('base64')}`;
 
 interface WuzapiCall {
   path: string;
@@ -57,7 +66,9 @@ describe('WhatsApp (e2e)', () => {
         ? { Details: 'Sent', Id: messageId(), Timestamp: Math.floor(Date.now() / 1000) }
         : path === '/session/status'
           ? { connected: true, loggedIn: true }
-          : { Details: 'ok' };
+          : path === '/session/qr'
+            ? { QRCode: FAKE_QR }
+            : { Details: 'ok' };
       return new Response(JSON.stringify({ code: 200, success: true, data }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -294,5 +305,164 @@ describe('WhatsApp (e2e)', () => {
     const [voice] = await stored(voiceId);
     expect(voice.media).toMatchObject({ status: 'rejected', rejectedReason: 'This file type is not accepted' });
     expect(voice.media.objectKey).toBeUndefined();
+  });
+
+  it('sweeps an inbound message whose job was never enqueued, once, and it gets answered', async () => {
+    const from = fakeCameroonNumber();
+    const id = messageId();
+    // Stored as the webhook does, but the SQS send "failed": no job exists.
+    const { message } = await t.app.get(WhatsAppMessagesRepository).insertInbound({
+      waMessageId: id,
+      waId: from,
+      chatJid: `${from}@s.whatsapp.net`,
+      senderJid: `${from}@s.whatsapp.net`,
+      text: 'Hello? (lost job)',
+      sentAt: new Date(),
+    });
+    const sweep = t.app.get(WhatsAppInboundSweep);
+    // Too recent: left alone.
+    await sweep.sweep(5);
+    expect((await stored(id))[0]).not.toHaveProperty('sweepCount');
+
+    await db
+      .collection('whatsapp_messages')
+      .updateOne({ _id: new Types.ObjectId(message.id) }, { $set: { createdAt: new Date(Date.now() - 10 * 60_000) } });
+    const first = await sweep.sweep(5);
+    expect(first.requeued).toBeGreaterThanOrEqual(1);
+    const row = await processed(id);
+    expect(row).toMatchObject({ sweepCount: 1 });
+    expect(sendsTo(from)).toHaveLength(1); // the onboarding reply
+
+    // Processed now: a later sweep doesn't touch it again.
+    await sweep.sweep(5);
+    expect((await stored(id))[0]).toMatchObject({ sweepCount: 1, status: 'processed' });
+    expect(sendsTo(from)).toHaveLength(1);
+  });
+
+  it('alerts admins and super admins in-app when the session is lost, without any number', async () => {
+    const admin = await t.signedIn(['admin']);
+    const superAdmin = await t.signedIn(['super_admin']);
+    const student = await t.signedIn(['student']);
+    t.app.get(EventEmitter2).emit(WhatsAppEvents.sessionLost, {
+      reachable: true,
+      connected: true,
+      loggedIn: false,
+      at: new Date(),
+    });
+
+    const alert = await eventually(() =>
+      db.collection('notifications').findOne({ userId: admin.user.id, templateKey: 'whatsapp.session_lost', channel: 'in_app' }),
+    );
+    expect(alert).toMatchObject({ priority: 'critical', status: 'sent', data: { ref: '' } });
+    expect(
+      await db.collection('notifications').countDocuments({ userId: superAdmin.user.id, templateKey: 'whatsapp.session_lost' }),
+    ).toBeGreaterThan(0);
+    expect(await db.collection('notifications').countDocuments({ userId: student.user.id })).toBe(0);
+
+    const inbox = await t.http.get('/api/v1/notifications').set(admin.auth).expect(200);
+    const item = inbox.body.items.find(
+      (entry: { type: string }) => entry.type === 'whatsapp.session_lost',
+    );
+    expect(item).toMatchObject({ ref: null, title: 'WhatsApp disconnected', priority: 'critical' });
+    expect(`${item.title} ${item.body}`).not.toMatch(/\d{4,}/);
+    expect(`${item.title} ${item.body}`).not.toContain(SIA_NUMBER);
+  });
+
+  it('lets a student see whether a number is linked and unlink it; WhatsApp notifications are then skipped', async () => {
+    const student = await t.signedIn(['student']);
+    const from = fakeCameroonNumber();
+    await t.app.get(UsersRepository).linkWhatsappWaId(student.user.id, from);
+
+    const linked = await t.http.get('/api/v1/me/whatsapp').set(student.auth).expect(200);
+    expect(linked.body).toEqual({ linked: true, available: true });
+    expect(JSON.stringify(linked.body)).not.toContain(from);
+
+    await t.http.delete('/api/v1/me/whatsapp').set(student.auth).expect(204);
+    await t.http.delete('/api/v1/me/whatsapp').set(student.auth).expect(204); // idempotent
+    expect((await t.http.get('/api/v1/me/whatsapp').set(student.auth).expect(200)).body).toEqual({
+      linked: false,
+      available: true,
+    });
+    expect((await db.collection('users').findOne({ email: student.email }))!.whatsappWaId).toBeUndefined();
+
+    await t.app.get(AuditService).flush();
+    const entries = await db.collection('audit_logs').find({ action: 'whatsapp.number_unlinked', actorId: student.user.id }).toArray();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ resourceType: 'user', resourceId: student.user.id });
+    expect(JSON.stringify(entries)).not.toContain(from);
+
+    // Unlinked: a WhatsApp notification has nowhere to go.
+    const notifications = t.app.get(NotificationsService);
+    await notifications.savePrefs({ userId: student.user.id, language: 'en', defaultChannels: ['in_app', 'whatsapp'], events: {} });
+    await notifications.dispatch(student.user.id, 'message.new', { ref: 'SIA-2026-000999' });
+    const row = await eventually(async () => {
+      const found = await db.collection('notifications').findOne({ userId: student.user.id, channel: 'whatsapp' });
+      return found && found.status !== 'pending' ? found : null;
+    });
+    expect(row).toMatchObject({ status: 'skipped', lastError: 'no linked whatsapp number' });
+    expect(sendsTo(from)).toHaveLength(0);
+
+    const staff = await t.signedIn(['admin']);
+    await t.http.get('/api/v1/me/whatsapp').set(staff.auth).expect(403);
+    await t.http.delete('/api/v1/me/whatsapp').set(staff.auth).expect(403);
+  });
+
+  it('lets admins re-pair the number: status, connect, QR (never cached) and logout, all audited', async () => {
+    const admin = await t.signedIn(['admin']);
+
+    const status = await t.http.get('/api/v1/admin/whatsapp/status').set(admin.auth).expect(200);
+    expect(status.body).toEqual({ provider: 'wuzapi', enabled: true, reachable: true, connected: true, loggedIn: true });
+
+    const connect = await t.http.post('/api/v1/admin/whatsapp/connect').set(admin.auth).expect(200);
+    expect(connect.body).toMatchObject({ enabled: true, connected: true });
+    const connectCall = calls.findLast((call) => call.path === '/session/connect');
+    expect(connectCall).toMatchObject({ token: 'e2e-wuzapi-user-token', body: { Subscribe: ['Message', 'ReadReceipt'], Immediate: true } });
+
+    const qr = await t.http.get('/api/v1/admin/whatsapp/qr').set(admin.auth).expect(200);
+    expect(qr.body).toEqual({ image: FAKE_QR });
+    expect(qr.headers['cache-control']).toBe('no-store');
+
+    await t.http.post('/api/v1/admin/whatsapp/logout').set(admin.auth).expect(200);
+    expect(calls.some((call) => call.path === '/session/logout')).toBe(true);
+
+    await t.app.get(AuditService).flush();
+    const actions = (
+      await db.collection('audit_logs').find({ actorId: admin.user.id, resourceType: 'whatsapp_session' }).toArray()
+    ).map((entry) => [entry.action, entry.outcome]);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        ['whatsapp.status_viewed', 'success'],
+        ['whatsapp.session_connected', 'success'],
+        ['whatsapp.qr_viewed', 'success'],
+        ['whatsapp.session_logged_out', 'success'],
+      ]),
+    );
+  });
+
+  it('refuses the admin WhatsApp routes to students and providers, and answers 503 while disabled', async () => {
+    const student = await t.signedIn(['student']);
+    const provider = await t.signedIn(['provider'], { providerId: new Types.ObjectId().toString() });
+    for (const who of [student, provider]) {
+      await t.http.get('/api/v1/admin/whatsapp/status').set(who.auth).expect(403);
+      await t.http.post('/api/v1/admin/whatsapp/connect').set(who.auth).expect(403);
+      await t.http.get('/api/v1/admin/whatsapp/qr').set(who.auth).expect(403);
+      await t.http.post('/api/v1/admin/whatsapp/logout').set(who.auth).expect(403);
+    }
+
+    const superAdmin = await t.signedIn(['super_admin']);
+    const channel = t.app.get(WhatsAppChannel) as unknown as { enabled: boolean };
+    channel.enabled = false;
+    try {
+      const status = await t.http.get('/api/v1/admin/whatsapp/status').set(superAdmin.auth).expect(200);
+      expect(status.body).toMatchObject({ enabled: false, connected: false, loggedIn: false });
+      const before = calls.length;
+      const refused = await t.http.post('/api/v1/admin/whatsapp/connect').set(superAdmin.auth).expect(503);
+      expect(refused.body.message).toMatch(/not configured/);
+      await t.http.get('/api/v1/admin/whatsapp/qr').set(superAdmin.auth).expect(503);
+      await t.http.post('/api/v1/admin/whatsapp/logout').set(superAdmin.auth).expect(503);
+      expect(calls.length).toBe(before); // nothing reached the gateway
+    } finally {
+      channel.enabled = true;
+    }
   });
 });
