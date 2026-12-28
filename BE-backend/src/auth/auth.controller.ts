@@ -32,6 +32,7 @@ import {
 } from './auth.schemas.js';
 import { AUTH_THROTTLE } from './auth.throttle.js';
 import { CredentialsService } from './credentials.service.js';
+import { WithoutMfa } from './mfa.guard.js';
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
 
@@ -74,7 +75,7 @@ export class AuthController {
   @Post('sign-in')
   @HttpCode(200)
   @ApiOkResponse({ description: '{ user, accessToken, expiresIn, refreshToken }' })
-  @ApiUnauthorizedResponse({ description: 'Wrong email or password, or a disabled account' })
+  @ApiUnauthorizedResponse({ description: 'Wrong email or password, a disabled account, or `error: mfa_required` (send `code` or `recoveryCode`)' })
   async signIn(@Body({ schema: signInSchema }) body: SignInInput) {
     const user = await this.credentials.verify(body.email, body.password);
     // Same answer for an unknown email, a wrong password and a disabled account.
@@ -88,7 +89,12 @@ export class AuthController {
       });
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
-    const tokens = await this.tokens.issue(user.id, { method: 'password' });
+    // An account with two-step login gets no tokens without a valid code: 401 `mfa_required`
+    // (said only once the password is right). MfaService limits guesses per account.
+    const tokens = await this.tokens.issue(user.id, {
+      method: 'password',
+      secondFactor: { code: body.code, recoveryCode: body.recoveryCode },
+    });
     await this.users.touchLastLogin(user.id);
     return { user, ...tokens };
   }
@@ -118,6 +124,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @WithoutMfa(true)
   @Can.Anyone()
   @ApiBearerAuth()
   @ApiOkResponse({ description: 'The signed-in user' })

@@ -57,6 +57,11 @@ export const envSchema = z.object({
   AUTH_REFRESH_TOKEN_ABSOLUTE_TTL: duration.default('90d'),
   AUTH_ISSUER: z.string().min(1).default('sia-be'),
   AUTH_AUDIENCE: z.string().min(1).default('sia'),
+  /**
+   * Refuse rights officers and admins until they sign in with a second factor (src/auth/mfa.guard.ts).
+   * Unset: on in production, off elsewhere. Anyone who turned it on is asked for a code either way.
+   */
+  MFA_REQUIRED: blankAsUnset(z.stringbool()),
 
   /**
    * AES-256-GCM key for sensitive fields at rest (request descriptions, case notes, messages):
@@ -182,8 +187,8 @@ export const envSchema = z.object({
   /**
    * Earlier messages of the conversation (student and assistant, redacted) the assistant's
    * safety, classify and summary steps see with the latest one, and its document search uses to
-   * complete a follow-up question, so "they still haven't paid" is read with what came before. 0 turns it off. The history is also capped in
-   * tokens (src/agent/history.ts), so it stays within LLM_MAX_INPUT_TOKENS and the turn budget.
+   * complete a follow-up question, so "they still haven't paid" is read with what came before.
+   * 0 turns it off. The history is also capped in tokens (src/agent/history.ts), so it stays within LLM_MAX_INPUT_TOKENS and the turn budget.
    */
   AGENT_CLASSIFIER_HISTORY_TURNS: z.coerce.number().int().min(0).max(20).default(6),
 

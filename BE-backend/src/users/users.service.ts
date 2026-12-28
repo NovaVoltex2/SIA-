@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AuthenticationContext,
+  MfaService,
   PasswordHasher,
   TokenService,
 } from '@nestjs/authentication';
@@ -18,6 +19,7 @@ export class UsersService {
     private readonly users: UsersRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokens: TokenService,
+    private readonly mfa: MfaService,
     private readonly authorization: AuthorizationService,
     private readonly context: AuthenticationContext,
     private readonly providers: ProvidersRepository,
@@ -64,6 +66,18 @@ export class UsersService {
       await this.tokens.revokeAll(id);
     }
     return updated;
+  }
+
+  /**
+   * For a colleague who lost their authenticator and recovery codes: turns two-step login off and
+   * signs them out everywhere, so they sign in with the password and set it up again.
+   */
+  async resetMfa(id: string): Promise<void> {
+    const actor = this.context.requireUser();
+    const target = await this.get(id); // 404 before 403
+    await this.authorization.authorize(UserPolicy, 'change', actor, target);
+    await this.mfa.disable(id);
+    await this.tokens.revokeAll(id);
   }
 
   /** Provider staff belong to a provider: it must exist and not be archived. Also used by invites. */

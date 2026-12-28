@@ -24,6 +24,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "admin:create": "nest build && node --env-file=.env dist/cli/create-super-admin.js",
+    "admin:reset-mfa": "nest build && node --env-file=.env dist/cli/reset-mfa.js",
     "seed:network": "nest build && node --env-file=.env dist/cli/seed-network.js",
     "infra:init": "nest build && node --env-file-if-exists=.env dist/cli/infra-init.js",
     "eval:rag": "nest build && node --env-file-if-exists=.env dist/cli/eval-rag.js",

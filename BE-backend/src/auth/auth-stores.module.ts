@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MongoMfaStore } from './mongo-mfa.store.js';
 import { MongoRefreshTokenStore } from './mongo-refresh-token.store.js';
 
 /**
@@ -7,6 +8,6 @@ import { MongoRefreshTokenStore } from './mongo-refresh-token.store.js';
  * directly): in production the package refuses to start on its in-memory defaults.
  */
 @Module({
-  providers: [MongoRefreshTokenStore],
+  providers: [MongoRefreshTokenStore, MongoMfaStore],
 })
 export class AuthStoresModule {}
