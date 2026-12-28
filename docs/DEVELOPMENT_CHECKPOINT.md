@@ -1,13 +1,14 @@
-# Development checkpoint: 2026-12-20
+# Development checkpoint: 2026-12-28
 
 ## Where things stand
 
-The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written,
-tested and in PRs #1–#9 and #11–#15, which are stacked (see [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md)).
-Nothing has been merged; a maintainer reviews and merges every PR.
+The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written and
+tested. PRs #1–#15 are merged, but most of that code hasn't reached `BE-develop` yet: see
+[`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md) for the catch-up. Staff two-step login and
+history-aware document search are built on top of it.
 
-To resume development: merge the PRs in order (or check out `feature/load-authz-tests`, which
-contains everything except #5), then:
+The top of the work, `feature/staff-totp`, contains everything. It passed 351 unit and 193 e2e tests
+locally on 2026-12-28. To resume development, check it out (or `BE-develop` once merged), then:
 
 ```bash
 docker compose up -d
@@ -17,8 +18,8 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 ## Still to build (no human needed)
 
-- TOTP two-step login for staff accounts.
-- Conversation history for the agent's answer/retrieval step (safety, classify and summary already use it, #14).
+- Web app screens for two-step login: setup (QR code) and the code step at sign-in. Production
+  staff can't work without them, because `MFA_REQUIRED` is on there by default.
 - Malware scanning of uploads (needs a scanner choice).
 - S3 lifecycle rule on `requests/` in Terraform, as a backstop to the upload cleanup job (#12).
 - Data-retention automation (needs the retention periods from a person, item below).
@@ -27,11 +28,11 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 Each item lists what it is, why it matters, the steps, what to provide, what it unlocks, and what can carry on meanwhile.
 
-### 1. Review and merge PRs #1–#9 and #11–#15 (and #5, #10)
-- **Why:** agents never merge.
-- **Steps:** follow `PR_MERGE_ORDER.md`. Use merge commits or rebase-merge, and delete each branch after merging so the next PR retargets to `BE-develop`. Each PR's "For review" section lists the decisions to confirm.
+### 1. Merge the catch-up and the two feature branches
+- **Why:** agents never merge, and `BE-develop` is missing most of the backend.
+- **Steps:** follow `PR_MERGE_ORDER.md`. Use merge commits.
 - **Unlocks:** a single `BE-develop` with every module.
-- **Meanwhile:** development can continue on top of `feature/intelligence`.
+- **Meanwhile:** development can continue on top of `feature/staff-totp`.
 
 ### 2. Gemini API key
 - **Why:** real chat answers, classification and embeddings. Today the fake models run.
