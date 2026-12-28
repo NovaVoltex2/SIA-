@@ -20,6 +20,8 @@ FROM base AS prod-deps
 RUN pnpm install --frozen-lockfile --prod
 
 FROM ${NODE_IMAGE} AS runtime
+# Alpine's security fixes since the base image was published (CI's Trivy scan fails without them).
+RUN apk upgrade --no-cache
 # The app runs with plain `node`: drop npm/npx/corepack, which bring their own dependencies
 # (and their CVEs) into the image without being used.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
