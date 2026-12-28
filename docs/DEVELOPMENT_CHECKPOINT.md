@@ -2,13 +2,12 @@
 
 ## Where things stand
 
-The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written and
-tested. PRs #1–#15 are merged, but most of that code hasn't reached `BE-develop` yet: see
-[`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md) for the catch-up. Staff two-step login and
-history-aware document search are built on top of it.
+The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written, tested
+and merged into `BE-develop` (PRs #1–#18). `main` still holds Phase 2.2; merging `BE-develop` into it
+is the release step. Password reset and recovery of stalled knowledge documents are on
+`feature/password-reset`, waiting for a PR.
 
-The top of the work, `feature/staff-totp`, contains everything. It passed 350 unit and 194 e2e tests
-locally on 2026-12-28. To resume development, check it out (or `BE-develop` once merged), then:
+To resume development, start from `BE-develop`:
 
 ```bash
 docker compose up -d
@@ -18,21 +17,19 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 ## Still to build (no human needed)
 
+- Web app page `/reset-password?token=…` (the emailed link opens it), plus "forgot password" and "change password" forms.
 - Web app screens for two-step login: setup (QR code) and the code step at sign-in. Production
   staff can't work without them, because `MFA_REQUIRED` is on there by default.
 - Malware scanning of uploads (needs a scanner choice).
-- S3 lifecycle rule on `requests/` in Terraform, as a backstop to the upload cleanup job (#12).
 - Data-retention automation (needs the retention periods from a person, item below).
 
 ## Needs a person
 
 Each item lists what it is, why it matters, the steps, what to provide, what it unlocks, and what can carry on meanwhile.
 
-### 1. Merge the catch-up and the two feature branches
-- **Why:** agents never merge, and `BE-develop` is missing most of the backend.
-- **Steps:** follow `PR_MERGE_ORDER.md`. Use merge commits.
-- **Unlocks:** a single `BE-develop` with every module.
-- **Meanwhile:** development can continue on top of `feature/staff-totp`.
+### 1. Review `feature/password-reset`, and decide when to release to `main`
+- **Why:** agents never merge.
+- **Before releasing:** `main` triggers the deploy workflow once the AWS repository variables exist (item 5).
 
 ### 2. Gemini API key
 - **Why:** real chat answers, classification and embeddings. Today the fake models run.

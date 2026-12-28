@@ -20,6 +20,9 @@ gate, stacked the branches, resolved conflicts and opened the PRs.
 | Classifier context + `eval:classify` | AI agent | `feature/classifier-context` | #14 | Stack top: 347 unit, 177 e2e; eval on fake model 95.7% category, 100% crisis recall |
 | Authorization matrix + k6 load tests | QA agent | `feature/load-authz-tests` | #15 | 347 unit, 177 e2e; matrix rows for #12/#13 routes by orchestrator; local load smoke p95 113–209 ms |
 | Terraform, deploy workflow, Trivy | Orchestrator (DevOps) | `feature/terraform` | #5 | fmt/validate/tflint clean; Trivy fs 0; image 22 HIGH → 0 after Dockerfile fix; container smoke test |
+| Catch-up of the stacked PRs | Orchestrator | `integration/stack-to-develop` | #16 | CI green |
+| Follow-up questions in document search | Orchestrator | `feature/history-aware-search` | #17 | CI green |
+| Two-step login, worker startup fix | Orchestrator | `feature/staff-totp` | #18 | 350 unit, 194 e2e in a clean checkout |
 | Tracking docs | Orchestrator (Docs) | `docs/project-tracking` | #10 | – |
 
 ## Conflicts resolved during stacking

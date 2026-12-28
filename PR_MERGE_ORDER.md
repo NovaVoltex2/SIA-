@@ -5,24 +5,11 @@ All PRs are reviewed and merged by a maintainer; agents never merge.
 
 ## Where the code is (2026-12-28)
 
-PRs #1 to #15 are all merged, but `BE-develop` holds only #1 and #10. Each of the others was merged into
-the branch below it in the stack, after that branch had already been merged further down, so its
-commits stopped there. No code is lost. `integration/stack-to-develop` brings it all together:
-`BE-develop`, the application stack (#2 to #4, #6 to #9, #11 to #15), Terraform (#5) and the tracking docs. It merged
-without conflicts.
+PRs #1 to #18 are merged and everything is in `BE-develop` (#16 carried over the stacked PRs that had
+missed it). The only branch waiting is `feature/password-reset`, based on `BE-develop`.
 
-## Merge next, in this order
-
-Every PR has `BE-develop` as its base, so nothing can be stranded again. Until the one above is
-merged, a PR's diff also shows that one's changes. Use merge commits, not squash.
-
-| # | Branch | What | Depends on |
-| --- | --- | --- | --- |
-| 1 | `integration/stack-to-develop` | Catch-up: everything already reviewed in #2 to #15 | – |
-| 2 | `feature/history-aware-search` | The assistant completes follow-up questions before searching | 1 |
-| 3 | `feature/staff-totp` | Two-step login for staff; the worker starts in production mode | 2 |
-
-Don't deploy the worker without 3: before it, the worker refuses to start with `NODE_ENV=production`.
+Base every new PR on `BE-develop`. A PR stacked on another feature branch can be merged into a branch
+that has already moved on, and its code then never arrives. Use merge commits, not squash.
 
 ## Before each merge
 
