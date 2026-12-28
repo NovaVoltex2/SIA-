@@ -1,12 +1,12 @@
-# Development checkpoint: 2026-12-18
+# Development checkpoint: 2026-12-20
 
 ## Where things stand
 
 The backend for Phases 2–4, the Phase 3 AI, and the Phase 5 infrastructure code are written,
-tested and in PRs #1–#9 and #11, which are stacked (see [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md)).
+tested and in PRs #1–#9 and #11–#15, which are stacked (see [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md)).
 Nothing has been merged; a maintainer reviews and merges every PR.
 
-To resume development: merge the PRs in order (or check out `feature/intelligence`, which
+To resume development: merge the PRs in order (or check out `feature/load-authz-tests`, which
 contains everything except #5), then:
 
 ```bash
@@ -17,17 +17,17 @@ pnpm run typecheck && pnpm test && pnpm run test:e2e
 
 ## Still to build (no human needed)
 
-- A sweeper for WhatsApp messages whose job enqueue failed; alert admins on
-  `whatsapp.session_lost`; an unlink route and admin re-pair endpoints.
-- Cleanup of never-confirmed uploads (sweeper or S3 lifecycle rule on `requests/`).
-- Multi-turn context for the agent's classifier.
-- Load tests (Phase 6) and staff invites by email.
+- TOTP two-step login for staff accounts.
+- Conversation history for the agent's answer/retrieval step (safety, classify and summary already use it, #14).
+- Malware scanning of uploads (needs a scanner choice).
+- S3 lifecycle rule on `requests/` in Terraform, as a backstop to the upload cleanup job (#12).
+- Data-retention automation (needs the retention periods from a person, item below).
 
 ## Needs a person
 
 Each item lists what it is, why it matters, the steps, what to provide, what it unlocks, and what can carry on meanwhile.
 
-### 1. Review and merge PRs #1–#9 and #11 (and #5, #10)
+### 1. Review and merge PRs #1–#9 and #11–#15 (and #5, #10)
 - **Why:** agents never merge.
 - **Steps:** follow `PR_MERGE_ORDER.md`. Use merge commits or rebase-merge, and delete each branch after merging so the next PR retargets to `BE-develop`. Each PR's "For review" section lists the decisions to confirm.
 - **Unlocks:** a single `BE-develop` with every module.

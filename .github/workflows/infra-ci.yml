@@ -1,0 +1,50 @@
+name: Infrastructure CI
+
+# Checks the Terraform without touching AWS: formatting, validation (no backend, no
+# credentials) and tflint. `terraform plan/apply` are run by people (infra/README.md).
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra-ci.yml'
+  push:
+    branches: [main, BE-develop]
+    paths:
+      - 'infra/**'
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: fmt, validate, tflint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+
+      - run: terraform fmt -recursive -check
+
+      - name: Validate each stack
+        run: |
+          for d in bootstrap envs/dev envs/prod; do
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+          done
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: tflint
+        run: |
+          tflint --init --config="$PWD/.tflint.hcl"
+          for d in bootstrap modules/sia envs/dev envs/prod; do
+            tflint --chdir="$d" --config="$PWD/.tflint.hcl"
+          done

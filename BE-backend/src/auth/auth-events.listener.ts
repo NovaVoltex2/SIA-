@@ -4,8 +4,8 @@ import { AuthorizationEvents } from '@nestjs/authorization';
 import type { Subscription } from 'rxjs';
 
 /**
- * Security-relevant auth events to the logs (CloudWatch, Observe) until the audit module
- * (later in Phase 2) stores them. A reused refresh token means one was stolen.
+ * Security-relevant auth events to the logs (CloudWatch, Observe), for alerting. The audit
+ * module stores them too (src/audit/audit-events.listener.ts). A reused refresh token means one was stolen.
  */
 @Injectable()
 export class AuthEventsListener implements OnModuleInit, OnModuleDestroy {

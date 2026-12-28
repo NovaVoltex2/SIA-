@@ -27,6 +27,7 @@ import {
   type RequestInfoInput,
   type RequiredNoteInput,
 } from './response.schemas.js';
+import { Audited } from '../audit/audited.decorator.js';
 
 @ApiTags('portal: referrals')
 @ApiBearerAuth()
@@ -40,11 +41,13 @@ export class PortalCasesController {
 
   /** Referrals sent to your provider, newest first. */
   @Get('referrals')
+  @Audited('referral.listed', { resourceType: 'referral' })
   list(@Query({ schema: portalReferralsQuerySchema }) query: PortalReferralsQuery) {
     return this.cases.list(query);
   }
 
   @Get('referrals/:id')
+  @Audited('referral.viewed', { resourceType: 'referral', idParam: 'id' })
   get(@Param('id', { schema: objectId }) id: string) {
     return this.cases.get(id);
   }
@@ -83,6 +86,7 @@ export class PortalCasesController {
   }
 
   @Get('referrals/:id/messages')
+  @Audited('referral.messages_viewed', { resourceType: 'referral', idParam: 'id' })
   messages(@Param('id', { schema: objectId }) id: string) {
     return this.cases.messages(id);
   }
@@ -105,6 +109,7 @@ export class PortalCasesController {
   }
 
   @Get('requests/:ref/notes')
+  @Audited('case_note.listed', { resourceType: 'assistance_request', idParam: 'ref' })
   notes(@Param('ref', { schema: requestRef }) ref: string) {
     return this.cases.notes(ref);
   }

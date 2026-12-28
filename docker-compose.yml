@@ -1,13 +1,19 @@
-# Local development dependencies for SIA.
-#   docker compose up -d mongo        # MongoDB only (enough for the backend today)
-#   docker compose --profile aws up -d  # + LocalStack (S3, SQS, SES) from Phase 2/4
+# Local development infrastructure for SIA: the AWS services the backend uses, emulated.
+#
+#   docker compose up -d                       # everything below
+#   cd BE-backend && pnpm run infra:init       # create the bucket and queues (idempotent)
+#   cd BE-backend && pnpm run infra:check      # is everything reachable?
+#   docker compose down                        # stop (data kept in volumes); add -v to wipe
+#
+# Each emulator speaks the real AWS API, so the backend switches to AWS by changing
+# environment variables only (docs/INFRASTRUCTURE_PLAN.md, docs/AWS_MIGRATION_GUIDE.md).
 # Ports bind to 127.0.0.1 only: nothing here is reachable from the network.
 name: sia
 
 services:
   mongo:
-    # MongoDB with Atlas Search / Vector Search, same engine as Atlas (needed for RAG in Phase 3).
-    # Connection string: mongodb://127.0.0.1:27017/sia?directConnection=true
+    # MongoDB Atlas (local): same engine, Atlas Search and Vector Search (RAG in Phase 3).
+    # mongodb://127.0.0.1:27017/sia?directConnection=true
     image: mongodb/mongodb-atlas-local:8
     ports:
       - '127.0.0.1:27017:27017'
@@ -21,22 +27,104 @@ services:
       retries: 30
       start_period: 20s
 
-  localstack:
-    # Local AWS (S3, SQS, SES, Secrets Manager). Not used until Phase 2 (files) and Phase 4 (queues).
-    # Check LocalStack's current licence terms before relying on it; set LOCALSTACK_AUTH_TOKEN if required.
-    profiles: ['aws']
-    image: localstack/localstack:4
+  s3:
+    # Amazon S3 → RustFS (S3-compatible, enforces credentials and presigned-URL signatures).
+    # Endpoint http://127.0.0.1:9000, path-style. Console: http://127.0.0.1:9001
+    image: rustfs/rustfs:latest
     ports:
-      - '127.0.0.1:4566:4566'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     environment:
-      SERVICES: s3,sqs,ses,secretsmanager
-      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      RUSTFS_ACCESS_KEY: ${LOCAL_AWS_ACCESS_KEY_ID:-sialocal}
+      RUSTFS_SECRET_KEY: ${LOCAL_AWS_SECRET_ACCESS_KEY:-sialocalsecret}
+      RUSTFS_CONSOLE_ENABLE: 'true'
+      # Same region as production, so bucket location constraints match.
+      RUSTFS_REGION: eu-west-1
     volumes:
-      - localstack-data:/var/lib/localstack
+      - s3-data:/data
+    healthcheck:
+      # 403 without credentials means it's up.
+      test: ['CMD-SHELL', 'curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9000/ | grep -qE "^(200|403)$"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
-  # WuzAPI + Postgres for the WhatsApp MVP are added in Phase 4.
+  sqs:
+    # Amazon SQS → ElasticMQ (SQS API, DLQ redrive policies). Endpoint http://127.0.0.1:9324,
+    # queue URLs http://127.0.0.1:9324/000000000000/<name>. Stats UI: http://127.0.0.1:9325
+    image: softwaremill/elasticmq-native:latest
+    ports:
+      - '127.0.0.1:9324:9324'
+      - '127.0.0.1:9325:9325'
+    volumes:
+      - ./infra/local/elasticmq.conf:/opt/elasticmq.conf:ro
+
+  mail:
+    # Amazon SES (SMTP interface) → Mailpit: catches every email. Inbox: http://127.0.0.1:8025
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+
+  # ── WhatsApp MVP gateway: only with `docker compose --profile whatsapp up -d` ──────────
+  # Not started by a plain `docker compose up -d`. Pairing a number is a manual step:
+  # docs/INFRASTRUCTURE_PLAN.md, "WhatsApp (WuzAPI)". The defaults below are for this machine
+  # only; set real values in the repository-root .env (never committed) for anything shared.
+  wuzapi:
+    # Official image, published by the project's release workflow (github.com/asternic/wuzapi).
+    image: asternic/wuzapi:1.1.2
+    profiles: ['whatsapp']
+    ports:
+      - '127.0.0.1:${WUZAPI_PORT:-8088}:8080' # REST API + dashboard: http://127.0.0.1:8088
+    environment:
+      WUZAPI_ADMIN_TOKEN: ${WUZAPI_ADMIN_TOKEN:-sia-local-wuzapi-admin-token}
+      # Exactly 32 characters (AES-256): encrypts WuzAPI's stored secrets. Changing it later
+      # makes stored HMAC keys unreadable.
+      WUZAPI_GLOBAL_ENCRYPTION_KEY: ${WUZAPI_GLOBAL_ENCRYPTION_KEY:-sia-local-wuzapi-encryption-key!}
+      # Signs the global webhook (x-hmac-signature). The backend's WUZAPI_WEBHOOK_HMAC_KEY = this.
+      WUZAPI_GLOBAL_HMAC_KEY: ${WUZAPI_GLOBAL_HMAC_KEY:-sia-local-wuzapi-webhook-hmac-key-0123}
+      # Every user's subscribed events go here, signed with the key above.
+      WUZAPI_GLOBAL_WEBHOOK: ${WUZAPI_GLOBAL_WEBHOOK:-http://host.docker.internal:3000/api/v1/webhooks/whatsapp}
+      WEBHOOK_FORMAT: json
+      # SIA drops group events anyway; this stops WuzAPI downloading their media.
+      WUZAPI_IGNORE_GROUP_EVENTS: 'true'
+      SESSION_DEVICE_NAME: SIA
+      TZ: Africa/Douala
+      DB_USER: wuzapi
+      DB_PASSWORD: ${WUZAPI_DB_PASSWORD:-wuzapi-local}
+      DB_NAME: wuzapi
+      DB_HOST: wuzapi-db
+      DB_PORT: '5432'
+      DB_SSLMODE: disable
+    extra_hosts:
+      - 'host.docker.internal:host-gateway' # the API on the host (Linux needs this line)
+    depends_on:
+      wuzapi-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  wuzapi-db:
+    # WuzAPI's session store (the paired WhatsApp session lives here: back it up, never share it).
+    image: postgres:16
+    profiles: ['whatsapp']
+    environment:
+      POSTGRES_USER: wuzapi
+      POSTGRES_PASSWORD: ${WUZAPI_DB_PASSWORD:-wuzapi-local}
+      POSTGRES_DB: wuzapi
+    volumes:
+      - wuzapi-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wuzapi']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
 
 volumes:
+  wuzapi-db-data:
   mongo-data:
   mongo-config:
-  localstack-data:
+  s3-data:

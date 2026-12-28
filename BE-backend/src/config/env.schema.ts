@@ -16,6 +16,10 @@ const duration = z
   .string()
   .regex(/^\d+[smhd]$/, 'must be a duration such as 15m, 12h or 30d');
 
+/** An optional value where an empty string (`KEY=` in .env) means unset. */
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 /**
  * Every environment variable the backend reads, validated at startup.
  * A missing or malformed value stops the app before it serves anything.
@@ -63,6 +67,125 @@ export const envSchema = z.object({
     .refine((value) => Buffer.from(value, 'base64').length === 32, {
       message: 'must be 32 bytes, base64-encoded (openssl rand -base64 32)',
     }),
+
+  // ── AWS (local emulators in development, real AWS in production) ──────────
+  // Same code everywhere: only these values change (docs/AWS_MIGRATION_GUIDE.md).
+  // Credentials are read by the AWS SDK's default chain (AWS_ACCESS_KEY_ID/… locally,
+  // the App Runner instance role in production), never from this schema.
+  AWS_REGION: z.string().min(1).default('eu-west-1'),
+  /** S3-compatible endpoint (RustFS locally). Unset in production: AWS's regional endpoint. */
+  AWS_ENDPOINT_URL_S3: z.url().optional(),
+  /** SQS-compatible endpoint (ElasticMQ locally). Unset in production. */
+  AWS_ENDPOINT_URL_SQS: z.url().optional(),
+  /** Path-style S3 URLs (`endpoint/bucket/key`), needed by local S3 emulators. */
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+  /** Private bucket for attachments and knowledge documents. */
+  S3_BUCKET_DOCUMENTS: z.string().min(3).default('sia-documents-dev'),
+  /** Queue for outgoing notifications (email, SMS, WhatsApp). */
+  SQS_QUEUE_URL_NOTIFICATIONS: z.url().default('http://127.0.0.1:9324/000000000000/sia-notifications'),
+  /** Queue for background jobs (knowledge ingestion, inbound WhatsApp, follow-ups). */
+  SQS_QUEUE_URL_JOBS: z.url().default('http://127.0.0.1:9324/000000000000/sia-jobs'),
+
+  // ── Email: SMTP everywhere (Mailpit locally, Amazon SES SMTP in production) ──
+  SMTP_URL: z.url().default('smtp://127.0.0.1:1025'),
+  MAIL_FROM: z.string().min(3).default('SIA <no-reply@sia.local>'),
+
+  // ── Staff invites (src/users) ──────────────────────────────────────────────
+  /** How long an emailed staff invite link works. The link points at WEB_APP_URL. */
+  INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+
+  // ── Files (src/files) ──────────────────────────────────────────────────────
+  /** An upload not confirmed after this long is expired by the worker and its object deleted. */
+  FILES_PENDING_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+
+  // ── Queues (src/queue) ─────────────────────────────────────────────────────
+  /**
+   * Run the SQS consumers in this process. The API leaves it off; the worker (`src/worker.ts`)
+   * always consumes. Turn it on for the API only to run everything in one process.
+   */
+  QUEUE_CONSUMERS_ENABLED: z.stringbool().default(false),
+  /** Messages handled at the same time, per queue. */
+  QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+
+  // ── Notifications (src/notifications) ─────────────────────────────────────
+  /** The web app, linked from emails ("sign in to view"). Unset: no link. */
+  WEB_APP_URL: blankAsUnset(z.url()),
+  /** A pending email/SMS row whose message hasn't been handled after this long is enqueued again. */
+  NOTIFICATIONS_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
+  /** Africa's Talking SMS. All three unset: SMS rows are `skipped` (logged, not sent). */
+  AFRICASTALKING_USERNAME: blankAsUnset(z.string().min(1)),
+  AFRICASTALKING_API_KEY: blankAsUnset(z.string().min(1)),
+  /** Registered alphanumeric sender id or short code; unset uses Africa's Talking's default. */
+  AFRICASTALKING_SENDER_ID: blankAsUnset(z.string().min(1)),
+
+  // ── Follow-ups (src/follow-ups): automatic reminders, run by the worker ───────
+  /** A referral still waiting for the student's consent: remind the student after this long. */
+  FOLLOW_UP_CONSENT_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+  /** A referral sent and not yet accepted: remind the provider's staff after this long. */
+  FOLLOW_UP_PROVIDER_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  /** A referral sent and still not accepted: escalate to rights officers and admins (high priority). */
+  FOLLOW_UP_REFERRAL_SLA_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+  /** The provider asked the student for more information: remind the student after this long. */
+  FOLLOW_UP_INFO_REMINDER_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+  /** A case in progress with no status change: nudge the provider after this many days. */
+  FOLLOW_UP_STALE_CASE_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  /** A resolved request: ask the student whether the issue is solved after this many days. */
+  FOLLOW_UP_RESOLVED_CHECKIN_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  /** A request filed with the assistant: check in with the student after this many days. */
+  FOLLOW_UP_AGENT_CHECKIN_DAYS: z.coerce.number().int().min(1).max(90).default(3),
+
+  // ── WhatsApp (MVP: self-hosted WuzAPI gateway; see docs/INFRASTRUCTURE_PLAN.md) ──
+  // All optional: without WUZAPI_URL and WUZAPI_USER_TOKEN the channel is disabled.
+  /** WuzAPI base URL, e.g. http://127.0.0.1:8088 locally, the EC2 private address in AWS. */
+  WUZAPI_URL: blankAsUnset(z.url()),
+  /** The SIA WuzAPI user's token (sent as the `Token` header). */
+  WUZAPI_USER_TOKEN: blankAsUnset(z.string().min(1)),
+  /**
+   * Key WuzAPI signs webhooks with (`x-hmac-signature`, hex HMAC-SHA256 of the raw body):
+   * the same value as WuzAPI's WUZAPI_GLOBAL_HMAC_KEY or the user's /session/hmac/config key.
+   * Without it, webhooks are refused in production and accepted with a warning otherwise.
+   */
+  WUZAPI_WEBHOOK_HMAC_KEY: blankAsUnset(z.string().min(32, 'must be at least 32 characters')),
+  /** Inbound messages still unprocessed after this many minutes are enqueued again (sweeper). */
+  WHATSAPP_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
+  /** Outbound messages per recipient per minute (anti-spam: WuzAPI numbers can be banned). */
+  WHATSAPP_MAX_OUTBOUND_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
+  /** Outbound messages per minute for the whole number, across every instance. */
+  WHATSAPP_MAX_OUTBOUND_GLOBAL_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(60),
+
+  // ── AI (SIA Intelligence): Gemini in production, a deterministic fake elsewhere ──
+  /**
+   * `gemini` or `fake`. Unset: `fake` outside production. Production refuses to start unless it
+   * is `gemini` with a GEMINI_API_KEY (checked by src/llm/llm.config.ts at boot).
+   */
+  LLM_PROVIDER: blankAsUnset(z.enum(['gemini', 'fake'])),
+  /** Google AI Studio / Gemini API key (secret: Secrets Manager in production). */
+  GEMINI_API_KEY: blankAsUnset(z.string().min(1)),
+  GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  /** Vector size of the embeddings, and of the Atlas Vector Search index on knowledge_chunks. */
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().min(8).max(4096).default(768),
+  /** Each model call is aborted after this long. */
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+  /** Output tokens one call may produce. */
+  LLM_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8192).default(1024),
+  /** Estimated input tokens one call may send (retrieved context is trimmed to fit). */
+  LLM_MAX_INPUT_TOKENS: z.coerce.number().int().min(256).max(200_000).default(6000),
+  /** Estimated tokens (input + output) all calls of one chat turn may use together. */
+  LLM_TURN_TOKEN_BUDGET: z.coerce.number().int().min(512).max(1_000_000).default(20_000),
+  /**
+   * Minimum Atlas vectorSearchScore (cosine mapped to 0..1) for a chunk to count as relevant.
+   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini, 0.6 for the fake
+   * embeddings (llm.config.ts). Tune with `pnpm run eval:rag` on the real evaluation set.
+   */
+  RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),
+  /**
+   * Earlier messages of the conversation (student and assistant, redacted) the assistant's
+   * safety and classify steps see with the latest one, so a follow-up such as "they still
+   * haven't paid" is read with what came before. 0 turns it off. The history is also capped in
+   * tokens (src/agent/history.ts), so it stays within LLM_MAX_INPUT_TOKENS and the turn budget.
+   */
+  AGENT_CLASSIFIER_HISTORY_TURNS: z.coerce.number().int().min(0).max(20).default(6),
 
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),

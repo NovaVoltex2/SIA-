@@ -51,6 +51,10 @@ export class RequestEntity {
   @Prop({ type: String })
   summary?: string;
 
+  /** Set when the assistant filed the request from a conversation (Phase 3). */
+  @Prop({ type: String })
+  conversationId?: string;
+
   @Prop({ type: String })
   assignedProviderId?: string;
 
@@ -69,6 +73,8 @@ export class RequestEntity {
 export const RequestSchema = SchemaFactory.createForClass(RequestEntity);
 RequestSchema.index({ studentId: 1, _id: -1 });
 RequestSchema.index({ status: 1, urgency: 1, _id: -1 });
+// Insights: requests submitted in a date range, optionally in one category.
+RequestSchema.index({ createdAt: 1, category: 1 });
 
 @Schema({ collection: 'referrals', timestamps: true })
 export class ReferralEntity {
@@ -111,6 +117,8 @@ ReferralSchema.index(
 );
 ReferralSchema.index({ requestId: 1, _id: 1 });
 ReferralSchema.index({ toProviderId: 1, status: 1, _id: -1 });
+// Insights: referrals proposed in a date range.
+ReferralSchema.index({ createdAt: 1 });
 
 @Schema({ collection: 'consents', timestamps: { createdAt: 'grantedAt', updatedAt: false } })
 export class ConsentEntity {
