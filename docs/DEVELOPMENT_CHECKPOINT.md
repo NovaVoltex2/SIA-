@@ -7,7 +7,7 @@ tested. PRs #1–#15 are merged, but most of that code hasn't reached `BE-develo
 [`PR_MERGE_ORDER.md`](../PR_MERGE_ORDER.md) for the catch-up. Staff two-step login and
 history-aware document search are built on top of it.
 
-The top of the work, `feature/staff-totp`, contains everything. It passed 351 unit and 193 e2e tests
+The top of the work, `feature/staff-totp`, contains everything. It passed 350 unit and 194 e2e tests
 locally on 2026-12-28. To resume development, check it out (or `BE-develop` once merged), then:
 
 ```bash
