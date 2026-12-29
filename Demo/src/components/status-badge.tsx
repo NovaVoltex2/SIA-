@@ -20,14 +20,20 @@ const TONES: Record<string, string> = {
   rejected: 'bg-red-100 text-red-900',
   declined: 'bg-red-100 text-red-900',
   disabled: 'bg-red-100 text-red-900',
+  verified: 'bg-emerald-100 text-emerald-900',
+  success: 'bg-emerald-100 text-emerald-900',
+  denied: 'bg-red-100 text-red-900',
+  failure: 'bg-red-100 text-red-900',
+  down: 'bg-red-100 text-red-900',
+  rate_limited: 'bg-amber-100 text-amber-950',
 };
 
 const LABELS: Record<string, string> = { ok: 'OK', pending_consent: 'Needs your consent', escalated_emergency: 'Emergency' };
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
   return (
     <Badge variant="secondary" className={cn(TONES[status])}>
-      {LABELS[status] ?? humanize(status)}
+      {label ?? LABELS[status] ?? humanize(status)}
     </Badge>
   );
 }

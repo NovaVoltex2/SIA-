@@ -8,6 +8,8 @@ export interface User {
   displayName: string;
   roles: Role[];
   status: 'active' | 'disabled';
+  /** The provider a staff member works for. */
+  providerId?: string;
   student?: { institution: string; matricule?: string; faculty?: string };
   lastLoginAt?: string;
   createdAt: string;

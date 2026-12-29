@@ -3,8 +3,17 @@ import { AppShell } from '@/components/app-shell';
 import { EmptyState, ErrorNote, LoadingRows } from '@/components/states';
 import { LiveNotificationsProvider } from '@/lib/live-notifications';
 import { useSession } from '@/lib/session';
+import { AiPage } from '@/pages/admin/ai';
+import { AuditPage } from '@/pages/admin/audit';
+import { AdminProviderPageView, DirectoryPage } from '@/pages/admin/directory';
+import { KnowledgeDocumentPage, KnowledgePage } from '@/pages/admin/knowledge';
+import { PeoplePage, PersonPage } from '@/pages/admin/people';
+import { ReportsPage } from '@/pages/admin/reports';
+import { AdminRequestDetailPage } from '@/pages/admin/request-detail';
+import { AdminRequestsPage } from '@/pages/admin/requests';
+import { WhatsAppPage } from '@/pages/admin/whatsapp';
 import { AccountPage } from '@/pages/account';
-import { ForgotPasswordPage, RegisterPage, ResetPasswordPage, SignInPage } from '@/pages/auth';
+import { AcceptInvitePage, ForgotPasswordPage, RegisterPage, ResetPasswordPage, SignInPage } from '@/pages/auth';
 import { ChatPage, HomePage } from '@/pages/assistant';
 import { ConversationsPage } from '@/pages/conversations';
 import { EndpointsPage } from '@/pages/endpoints';
@@ -36,15 +45,15 @@ function SignedIn() {
 }
 
 function StudentOnly() {
-  const { isStudent, isAdmin } = useSession();
+  const { isStudent, isTriage } = useSession();
   if (isStudent) return <Outlet />;
-  if (isAdmin) return <Navigate to="/students" replace />;
+  if (isTriage) return <Navigate to="/admin/requests" replace />;
   return <EmptyState title="This page is for students">Sign in with a student account to use it.</EmptyState>;
 }
 
-function AdminOnly() {
-  const { isAdmin } = useSession();
-  return isAdmin ? <Outlet /> : <EmptyState title="Student records need an admin account">Sign out and sign in with an admin account to manage students.</EmptyState>;
+/** The API checks this too: here it only saves a page full of refusals. */
+function Only({ allow, who }: { allow: 'isTriage' | 'isAdmin' | 'isSuperAdmin'; who: string }) {
+  return useSession()[allow] ? <Outlet /> : <EmptyState title={`This page is for ${who}`}>Sign out and sign in with another account to use it.</EmptyState>;
 }
 
 export function App() {
@@ -55,6 +64,8 @@ export function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       {/* The path in the backend's reset email. */}
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {/* The path in the backend's invite email. */}
+      <Route path="/invite/accept" element={<AcceptInvitePage />} />
       <Route element={<SignedIn />}>
         <Route element={<StudentOnly />}>
           <Route index element={<HomePage />} />
@@ -65,7 +76,23 @@ export function App() {
           <Route path="/requests/new" element={<NewRequestPage />} />
           <Route path="/requests/:ref" element={<RequestDetailPage />} />
         </Route>
-        <Route element={<AdminOnly />}>
+        <Route element={<Only allow="isTriage" who="rights officers and admins" />}>
+          <Route path="/admin/requests" element={<AdminRequestsPage />} />
+          <Route path="/admin/requests/:ref" element={<AdminRequestDetailPage />} />
+          <Route path="/admin/reports" element={<ReportsPage />} />
+        </Route>
+        <Route element={<Only allow="isSuperAdmin" who="super admins" />}>
+          <Route path="/admin/ai" element={<AiPage />} />
+          <Route path="/admin/audit" element={<AuditPage />} />
+        </Route>
+        <Route element={<Only allow="isAdmin" who="admins" />}>
+          <Route path="/admin/people" element={<PeoplePage />} />
+          <Route path="/admin/people/:id" element={<PersonPage />} />
+          <Route path="/admin/directory" element={<DirectoryPage />} />
+          <Route path="/admin/directory/:id" element={<AdminProviderPageView />} />
+          <Route path="/admin/knowledge" element={<KnowledgePage />} />
+          <Route path="/admin/knowledge/:id" element={<KnowledgeDocumentPage />} />
+          <Route path="/admin/whatsapp" element={<WhatsAppPage />} />
           <Route path="/students" element={<StudentsPage />} />
           <Route path="/students/:id" element={<StudentDetailPage />} />
         </Route>

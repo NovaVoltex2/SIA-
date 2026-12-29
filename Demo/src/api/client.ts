@@ -152,6 +152,18 @@ export async function call<T = void>(endpoint: Endpoint, options: CallOptions = 
   return data as T;
 }
 
+/** Saves a file the API answers with. */
+export async function download(endpoint: Endpoint, options: CallOptions = {}): Promise<void> {
+  const { res, logId } = await send(endpoint, options);
+  const blob = await res.blob();
+  updateEntry(logId, { response: `${blob.type}, ${blob.size} bytes` });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = /filename="?([^";]+)/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'download';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 /** Reads a server-sent event stream until it ends. */
 export async function stream(
   endpoint: Endpoint,

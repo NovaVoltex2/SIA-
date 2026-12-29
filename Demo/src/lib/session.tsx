@@ -11,6 +11,9 @@ interface Session {
   error: unknown;
   isStudent: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
+  /** Rights officers and admins: the request queue and the reports. */
+  isTriage: boolean;
   signIn: (result: Tokens & { user: User }) => void;
   signOut: () => Promise<void>;
   /** Forgets the sign-in here, when the server already ended it. */
@@ -57,6 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       error,
       isStudent: !!user?.roles.includes('student'),
       isAdmin: !!user?.roles.some((role) => role === 'admin' || role === 'super_admin'),
+      isSuperAdmin: !!user?.roles.includes('super_admin'),
+      isTriage: !!user?.roles.some((role) => role === 'rights_officer' || role === 'admin' || role === 'super_admin'),
       signIn: ({ user: next, ...tokens }) => {
         setTokens(tokens);
         setUser(next);

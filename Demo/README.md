@@ -1,6 +1,11 @@
-# SIA student portal (demo)
+# SIA portal (demo)
 
-A small web app to try and test every student-facing endpoint of the SIA backend: the assistant, help requests, consent, files, the service directory, notifications, WhatsApp linking and accounts. An admin account also gets the student records.
+A small web app to try and test the SIA backend. What you see depends on the account you sign in with:
+
+- **Students**: the assistant, help requests, consent, files, the service directory, notifications and WhatsApp linking.
+- **Rights officers**: the request queue and the reports.
+- **Admins**: also student and staff accounts, invites, the directory, the knowledge documents and the WhatsApp gateway.
+- **Super admins**: also the AI settings and the audit log.
 
 It is a demo, not the product's web app (that is [`FE-Frontend/`](../FE-Frontend/)). It shares no code with the other folders and only talks to the backend over HTTP.
 
@@ -14,7 +19,7 @@ pnpm install
 pnpm run dev
 ```
 
-Open http://localhost:5173 and create a student account.
+Open http://localhost:5173 and create a student account. For the admin side, run `pnpm run admin:create` in `BE-backend` once and sign in with that account: it is a super admin and can create the others.
 
 | Command | What it does |
 | --- | --- |
@@ -38,7 +43,10 @@ What some screens need from the backend:
 | To test | The backend needs |
 | --- | --- |
 | Services, and offers from the assistant | Providers in the directory: `pnpm run seed:network -- --samples` |
-| Student records | An admin account (`pnpm run admin:create`) |
+| Any admin screen | An admin account (`pnpm run admin:create`) |
+| Knowledge documents, preparing another search model, follow-ups | The worker running |
+| Staff invites | `WEB_APP_URL=http://localhost:5173`. Locally the email lands in Mailpit |
+| Pairing WhatsApp | The gateway running, and the `WUZAPI_` values in the backend's `.env` |
 | Password reset email | `WEB_APP_URL=http://localhost:5173`. Locally the email lands in Mailpit, http://localhost:8025 |
 | Notifications by email, SMS or WhatsApp | The worker running. Notifications in the portal don't need it |
 | Using a WhatsApp link code | A paired WhatsApp number |
@@ -46,7 +54,7 @@ What some screens need from the backend:
 
 ## Testing with it
 
-- **API log** (top right, on every page) shows each call this tab made: status, time, request id, and what was sent and received. Failures are red and counted on the button. Passwords, tokens and one-time codes are replaced by `[hidden]`, and signed file links lose their signature.
+- **API log** (top right, on every page) shows each call this tab made: status, time, request id, and what was sent and received. Failures are red and counted on the button. Passwords, tokens, API keys, pairing codes and one-time codes are replaced by `[hidden]`, and signed file links lose their signature.
 - **Endpoints** lists every endpoint, the screen that uses it and how its last call went. The log and this list start empty after a page reload.
 - Errors show the backend's own message, the status and the request id, which you can search for in the backend's log.
 - Sign-in state is kept per browser tab, so two tabs can be two people, for example a student and an admin.
@@ -60,22 +68,24 @@ The portal doesn't imitate these; the screens say so where it matters.
 - Students can't edit their profile. An admin can change only a student's name and status.
 - Accounts can't be deleted, only disabled.
 - Admins have no route to create a student. "Add a student" uses the public sign-up and then ends the session that opens.
-- The student list filters by status only: no search, no sorting. Requests filter by status only, newest first.
+- The student list filters by status only: no search, no sorting. A student's requests filter by status only, newest first.
+- An archived provider can't be brought back, and an optional text (such as a description) can be changed but not emptied.
+- Two-step login gives a key to type or a link to open, not a QR code.
 - Chat messages can't carry files; files belong to a request.
 
 ## Code
 
 ```
 src/
-  api/          endpoints.ts (the list), client.ts (fetch, tokens, streams, uploads), log.ts, types.ts
+  api/          endpoints.ts (the list), client.ts (fetch, tokens, streams, uploads, downloads), log.ts, types.ts, admin-types.ts
   lib/          session, live notifications, formatting
   hooks/        loading data (use-query), running changes (use-action)
   components/   shared pieces; ui/ is shadcn/ui
-  pages/        one file per screen
+  pages/        one file per screen; admin/ has the staff and admin ones
 ```
 
 Every call goes through `call()` or `stream()` in `src/api/client.ts` with a key from `endpoints.ts`, such as `call('GET /requests', { query: { status } })`. That one path adds the token, renews it once when it expired, writes the log and turns failures into an `ApiError`.
 
-To add an endpoint: add it to `endpoints.ts` and [`STUDENT_API_ENDPOINTS.md`](STUDENT_API_ENDPOINTS.md), its response to `types.ts`, then call it from a page.
+To add an endpoint: add it to `endpoints.ts` and [`STUDENT_API_ENDPOINTS.md`](STUDENT_API_ENDPOINTS.md) or [`ADMIN_API_ENDPOINTS.md`](ADMIN_API_ENDPOINTS.md), its response to `types.ts` or `admin-types.ts`, then call it from a page.
 
 Tokens are kept in `sessionStorage`, which is fine for a demo but not for production.

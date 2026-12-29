@@ -4,7 +4,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDate, humanize } from '@/lib/format';
 
-export function RequestTable({ items }: { items: RequestSummary[] }) {
+export function RequestTable({ items, base = '/requests' }: { items: RequestSummary[]; base?: string }) {
   return (
     <Table>
       <TableHeader>
@@ -20,7 +20,7 @@ export function RequestTable({ items }: { items: RequestSummary[] }) {
         {items.map((item) => (
           <TableRow key={item.ref}>
             <TableCell className="max-w-72 pl-5 whitespace-normal">
-              <Link to={`/requests/${item.ref}`} className="font-medium underline-offset-4 hover:underline">{item.title}</Link>
+              <Link to={`${base}/${item.ref}`} className="font-medium underline-offset-4 hover:underline">{item.title}</Link>
               <span className="block text-xs text-muted-foreground tabular-nums">{item.ref}</span>
             </TableCell>
             <TableCell><StatusBadge status={item.status} /></TableCell>

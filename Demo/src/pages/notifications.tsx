@@ -36,7 +36,7 @@ export function NotificationsPage() {
 }
 
 function Inbox() {
-  const { isStudent } = useSession();
+  const { isStudent, isTriage } = useSession();
   const { received, refreshUnread, unread } = useLiveNotifications();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { busy, run } = useAction();
@@ -74,7 +74,7 @@ function Inbox() {
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {formatDate(item.createdAt)}
                       {item.priority !== 'normal' && <StatusBadge status={item.priority} />}
-                      {item.ref && isStudent && <Link to={`/requests/${item.ref}`} className="text-foreground underline underline-offset-2">Open {item.ref}</Link>}
+                      {item.ref && (isStudent || isTriage) && <Link to={`${isStudent ? '' : '/admin'}/requests/${item.ref}`} className="text-foreground underline underline-offset-2">Open {item.ref}</Link>}
                     </p>
                   </div>
                   {!item.read && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void markRead(item.id)}>Mark as read</Button>}

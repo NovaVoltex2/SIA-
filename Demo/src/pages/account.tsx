@@ -4,6 +4,7 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { TextField } from '@/components/field';
 import { Facts, Page, Panel } from '@/components/page';
 import { Async, ErrorNote } from '@/components/states';
+import { TwoStepPanel } from '@/components/two-step-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useAction } from '@/hooks/use-action';
@@ -65,7 +66,7 @@ export function AccountPage() {
           </form>
         </Panel>
         <div className="space-y-4">
-          {isStudent && <WhatsAppPanel />}
+          {isStudent ? <WhatsAppPanel /> : <TwoStepPanel />}
           <Panel title="Session" intro="The portal renews your access by itself. You can also do it now to test it." className="px-5 pb-5">
             <Button variant="secondary" disabled={busy} onClick={() => void run(refreshTokens, 'New access token received')}>Get a new access token</Button>
           </Panel>

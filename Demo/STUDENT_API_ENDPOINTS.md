@@ -1,6 +1,6 @@
 # Student API endpoints
 
-The 46 backend endpoints this demo uses, and where to test each one. Paths are under `/api/v1`, except the two server checks. The backend's Swagger page (`/docs`) is the full reference.
+The 46 backend endpoints behind the student screens and student records, and where to test each one. Paths are under `/api/v1`, except the two server checks. The backend's Swagger page (`/docs`) is the full reference.
 
 **Access.** "Public" needs no token. Everything else needs `Authorization: Bearer <access token>`, and students see only their own data (anyone else's is a 404).
 
@@ -119,7 +119,7 @@ For `admin` and `super_admin` accounts.
 | --- | --- | --- | --- |
 | `GET /admin/users?role=student` | `?status` (`active`, `disabled`), `?limit` (up to 100), `?cursor` | 200 list of users | Student records |
 | `GET /admin/users/:id` | | The user | Open a student |
-| `PATCH /admin/users/:id` | `displayName?`, `status?` (`roles?` and `providerId?` exist but aren't used here) | The user. Disabling signs the student out everywhere | Open a student: Save name, Disable or Enable account |
+| `PATCH /admin/users/:id` | `displayName?`, `status?` (`roles?` and `providerId?` are for staff) | The user. Disabling signs the student out everywhere | Open a student: Save name, Disable or Enable account |
 
 ## Server checks
 
@@ -132,6 +132,5 @@ At the server root, not under `/api/v1`.
 
 ## Left out on purpose
 
-- `/auth/mfa` routes: students get 403, only staff can set up two-step sign-in.
-- `POST /invites/accept`: for invited staff.
-- `/portal`, `/triage`, `/knowledge` and the other `/admin` routes: provider and staff work.
+- Staff and admin routes, `/auth/mfa` and `POST /invites/accept` are in [`ADMIN_API_ENDPOINTS.md`](ADMIN_API_ENDPOINTS.md).
+- `/portal`: the work of provider staff. This demo has no screens for it.

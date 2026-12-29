@@ -49,9 +49,9 @@ export function useLog() {
   );
 }
 
-const SECRET_KEYS = /^(password|currentPassword|newPassword|accessToken|refreshToken|token|code|recoveryCode|instructions)$/;
+const SECRET_KEYS = /^(password|currentPassword|newPassword|accessToken|refreshToken|token|code|recoveryCode|recoveryCodes|instructions|apiKey|secret|uri|image)$/;
 
-/** Passwords, tokens and one-time codes never reach the log; signed links lose their signature. */
+/** Passwords, tokens, keys, pairing codes and one-time codes never reach the log; signed links lose their signature. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
   if (typeof value === 'string') return /[?&]X-Amz-/i.test(value) ? `${value.split('?')[0]}?[signature hidden]` : value;

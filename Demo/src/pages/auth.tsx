@@ -65,8 +65,8 @@ export function SignInPage() {
 
   return (
     <AuthPage
-      title="Sign in to the student portal"
-      intro="A demo for testing SIA's student features. Student and admin accounts both work."
+      title="Sign in to the SIA demo"
+      intro="For trying the student, staff and admin sides of SIA. What you see depends on your account."
       footer={
         <>
           <Link to="/register" className={link}>Create a student account</Link>
@@ -81,6 +81,36 @@ export function SignInPage() {
         <ErrorNote error={error} />
         <Button type="submit" size="lg" className="w-full" disabled={busy}>Sign in</Button>
       </form>
+    </AuthPage>
+  );
+}
+
+/** Where the emailed staff invite leads. */
+export function AcceptInvitePage() {
+  const [search] = useSearchParams();
+  const navigate = useNavigate();
+  const token = search.get('token') ?? '';
+  const { busy, error, run } = useAction();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void run(async () => {
+      await call('POST /invites/accept', { auth: false, body: { token, name: form.get('name'), password: form.get('password') } });
+      navigate('/sign-in', { replace: true });
+    }, 'Account created. Sign in with your email and new password.');
+  };
+  return (
+    <AuthPage title="Join SIA" intro="Choose your name and password. Your email and role come from the invite." footer={<Link to="/sign-in" className={link}>Sign in</Link>}>
+      {token ? (
+        <form onSubmit={submit} className="space-y-4">
+          <TextField label="Full name" name="name" autoComplete="name" minLength={2} maxLength={100} required />
+          <TextField label="Password" name="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} hint="At least 10 characters." required />
+          <ErrorNote error={error} />
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>Create account</Button>
+        </form>
+      ) : (
+        <p className="text-sm">Open the link from your invite email. It holds the code this page needs.</p>
+      )}
     </AuthPage>
   );
 }
