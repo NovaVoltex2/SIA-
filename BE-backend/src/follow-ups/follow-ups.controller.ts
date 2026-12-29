@@ -8,6 +8,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { Audited } from '../audit/audited.decorator.js';
@@ -27,14 +28,20 @@ import { FollowUpsService } from './follow-ups.service.js';
 export class TriageFollowUpsController {
   constructor(private readonly followUps: FollowUpsService) {}
 
-  /** Every follow-up of the request (automatic and custom), soonest first. */
+  @ApiOperation({
+    summary: "List a request's follow-ups",
+    description: 'Every follow-up of the request (automatic and custom), soonest first.',
+  })
   @Get()
   @Audited('follow_up.listed', { resourceType: 'assistance_request', idParam: 'ref' })
   list(@Param('ref', { schema: requestRef }) ref: string) {
     return this.followUps.listForTriage(ref);
   }
 
-  /** A custom check-in with the student or the provider that has the case. */
+  @ApiOperation({
+    summary: 'Schedule a follow-up',
+    description: 'A custom check-in with the student or the provider that has the case.',
+  })
   @Post()
   @ApiCreatedResponse({ description: 'The scheduled follow-up' })
   @ApiBadRequestResponse({ description: 'dueAt in the past or more than 90 days ahead' })
@@ -46,7 +53,7 @@ export class TriageFollowUpsController {
     return this.followUps.createCustom(ref, body);
   }
 
-  /** Cancels a follow-up that is still scheduled. */
+  @ApiOperation({ summary: 'Cancel a follow-up', description: 'Cancels a follow-up that is still scheduled.' })
   @Delete(':id')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Cancelled' })
@@ -69,6 +76,7 @@ export class TriageFollowUpsController {
 export class PortalFollowUpsController {
   constructor(private readonly followUps: FollowUpsService) {}
 
+  @ApiOperation({ summary: "List the follow-ups of your provider's case" })
   @Get()
   @Audited('follow_up.listed', { resourceType: 'assistance_request', idParam: 'ref' })
   list(@Param('ref', { schema: requestRef }) ref: string) {

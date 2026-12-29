@@ -11,6 +11,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -38,7 +39,10 @@ import {
 export class AdminInvitesController {
   constructor(private readonly invites: InvitesService) {}
 
-  /** Emails a single-use link (`WEB_APP_URL/invite/accept?token=…`, `INVITE_TTL_HOURS`). */
+  @ApiOperation({
+    summary: 'Invite a staff member by email',
+    description: 'Emails a single-use link (`WEB_APP_URL/invite/accept?token=…`, `INVITE_TTL_HOURS`).',
+  })
   @Post()
   @Audited('invite.created', {
     resourceType: 'user_invite',
@@ -53,6 +57,7 @@ export class AdminInvitesController {
     return this.invites.create(body);
   }
 
+  @ApiOperation({ summary: 'List pending invites' })
   @Get()
   @Audited('invite.listed', { resourceType: 'user_invite' })
   @ApiOkResponse({ description: '{ items, nextCursor }: pending invites, newest first' })
@@ -60,6 +65,7 @@ export class AdminInvitesController {
     return this.invites.listPending(query);
   }
 
+  @ApiOperation({ summary: 'Revoke an invite', description: 'Its link stops working.' })
   @Delete(':id')
   @HttpCode(204)
   @Audited('invite.revoked', { resourceType: 'user_invite', idParam: 'id' })
@@ -70,7 +76,10 @@ export class AdminInvitesController {
     await this.invites.revoke(id);
   }
 
-  /** A new link (and expiry); the previous one stops working. */
+  @ApiOperation({
+    summary: 'Send an invite again',
+    description: 'A new link (and expiry); the previous one stops working.',
+  })
   @Post(':id/resend')
   @HttpCode(200)
   @Audited('invite.resent', { resourceType: 'user_invite', idParam: 'id' })
@@ -88,9 +97,12 @@ export class AdminInvitesController {
 export class InvitesController {
   constructor(private readonly invites: InvitesService) {}
 
-  /** Creates the invited account; then sign in with `POST /auth/sign-in`. */
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Accept an invite and create the account',
+    description: 'Creates the invited account; then sign in with `POST /auth/sign-in`.',
+  })
   @Post('accept')
   @ApiCreatedResponse({ description: '{ user }' })
   @ApiBadRequestResponse({ description: 'Invalid body, or a link that is not valid (unknown, used or revoked)' })

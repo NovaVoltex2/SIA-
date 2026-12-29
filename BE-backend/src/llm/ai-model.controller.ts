@@ -1,7 +1,13 @@
 import { Body, Controller, Delete, Get, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
-import { ApiBearerAuth, ApiConflictResponse, ApiForbiddenResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { Audited } from '../audit/audited.decorator.js';
 import type { User } from '../users/user.types.js';
@@ -21,13 +27,19 @@ type AiModelInput = z.infer<typeof aiModelSchema>;
 export class AiModelController {
   constructor(private readonly models: ModelSwitchService) {}
 
-  /** The model in use, the default, and which others are ready. */
+  @ApiOperation({
+    summary: 'See which AI model answers',
+    description: 'The model in use, the default, and which others are ready.',
+  })
   @Get()
   status() {
     return this.models.status();
   }
 
-  /** Switches the chat model for every instance (within seconds). Embeddings don't change. */
+  @ApiOperation({
+    summary: 'Switch the AI model',
+    description: "Switches the chat model for every instance (within seconds). Embeddings don't change.",
+  })
   @Put()
   @ApiConflictResponse({ description: 'Provider not allowed here, Ollama unreachable or model not downloaded' })
   @Audited('ai_model.changed', {
@@ -38,7 +50,7 @@ export class AiModelController {
     return this.models.use(input.provider, user.id);
   }
 
-  /** Back to the environment's LLM_PROVIDER. */
+  @ApiOperation({ summary: 'Go back to the default AI model', description: "Back to the environment's LLM_PROVIDER." })
   @Delete()
   @Audited('ai_model.reset', { resourceType: 'ai_model' })
   reset() {

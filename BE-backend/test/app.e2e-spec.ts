@@ -1,3 +1,4 @@
+import { ApiExcludeController } from '@nestjs/swagger';
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -11,6 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Test-only public route with a tiny limit, to see the global rate limit at work. */
 @Public()
+@ApiExcludeController()
 @Controller('throttle-probe')
 class ThrottleProbeController {
   @Get()
@@ -148,6 +150,17 @@ describe('App (e2e)', () => {
       expect(Object.keys(res.body.paths)).toEqual(
         expect.arrayContaining(['/health', '/ready', '/docs-json']),
       );
+    });
+
+    it('gives every route a short title (@ApiOperation summary)', async () => {
+      const res = await request(app.getHttpServer()).get('/docs-json').expect(200);
+      const paths = res.body.paths as Record<string, Record<string, { summary?: string }>>;
+      const untitled = Object.entries(paths).flatMap(([path, operations]) =>
+        Object.entries(operations)
+          .filter(([, { summary }]) => !summary || summary.length > 70)
+          .map(([method]) => `${method.toUpperCase()} ${path}`),
+      );
+      expect(untitled).toEqual([]);
     });
 
     it('serves Swagger UI at /docs', async () => {

@@ -13,7 +13,13 @@ import {
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ConfigService } from '@nestjs/config';
-import { ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { from, interval, map, merge, type Observable, startWith, switchMap, takeUntil, timer } from 'rxjs';
 import type { Env } from '../config/env.schema.js';
 import { objectId } from '../users/users.schemas.js';
@@ -41,7 +47,10 @@ export class NotificationsController {
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  /** In-app notifications, newest first. `?unread=true` for unread only; page with `cursor`. */
+  @ApiOperation({
+    summary: 'List your notifications',
+    description: 'In-app notifications, newest first. `?unread=true` for unread only; page with `cursor`.',
+  })
   @Get()
   async list(@CurrentUser() user: User, @Query({ schema: inboxQuerySchema }) query: InboxQuery) {
     const [page, prefs] = await Promise.all([
@@ -54,22 +63,24 @@ export class NotificationsController {
     };
   }
 
+  @ApiOperation({ summary: 'Count your unread notifications' })
   @Get('unread-count')
   @ApiOkResponse({ description: '{ count }' })
   async unreadCount(@CurrentUser() user: User) {
     return { count: await this.notifications.unreadCount(user.id) };
   }
 
-  /**
-   * Live notifications as Server-Sent Events: `ready` once connected, `notification` for each
-   * new in-app notification (same shape as the list items), `ping` every 25 s.
-   *
-   * Authentication is the usual `Authorization: Bearer` header, so the browser's
-   * `EventSource` (which can't send headers) won't do: read it with `fetch()` and a stream
-   * reader, e.g. `@microsoft/fetch-event-source`. The stream ends when the access token's
-   * lifetime is up (`AUTH_ACCESS_TOKEN_TTL`), so a disabled account stops receiving: reconnect
-   * with a fresh token, then refetch the list (events while disconnected aren't replayed).
-   */
+  @ApiOperation({
+    summary: 'Receive notifications live',
+    description:
+      'Live notifications as Server-Sent Events: `ready` once connected, `notification` for each new ' +
+      'in-app notification (same shape as the list items), `ping` every 25 s. Authentication is the ' +
+      "usual `Authorization: Bearer` header, so the browser's `EventSource` (which can't send headers) " +
+      "won't do: read it with `fetch()` and a stream reader, e.g. `@microsoft/fetch-event-source`. The " +
+      "stream ends when the access token's lifetime is up (`AUTH_ACCESS_TOKEN_TTL`), so a disabled " +
+      'account stops receiving: reconnect with a fresh token, then refetch the list (events while ' +
+      "disconnected aren't replayed).",
+  })
   @Sse('stream')
   live(@CurrentUser() user: User): Observable<MessageEvent> {
     const lifetime = durationMs(this.config.get('AUTH_ACCESS_TOKEN_TTL', { infer: true }));
@@ -90,12 +101,16 @@ export class NotificationsController {
     );
   }
 
+  @ApiOperation({ summary: 'Get your notification preferences' })
   @Get('preferences')
   async getPreferences(@CurrentUser() user: User) {
     return toPrefsView(await this.notifications.getPrefs(user.id));
   }
 
-  /** Replaces the preferences. In-app is always on; critical alerts ignore quiet hours. */
+  @ApiOperation({
+    summary: 'Set your notification preferences',
+    description: 'Replaces the preferences. In-app is always on; critical alerts ignore quiet hours.',
+  })
   @Put('preferences')
   async putPreferences(@CurrentUser() user: User, @Body({ schema: prefsSchema }) body: PrefsInput) {
     const saved = await this.notifications.savePrefs({
@@ -109,6 +124,7 @@ export class NotificationsController {
     return toPrefsView(saved);
   }
 
+  @ApiOperation({ summary: 'Mark every notification as read' })
   @Post('read-all')
   @HttpCode(200)
   @ApiOkResponse({ description: '{ updated }: how many were marked read' })
@@ -116,6 +132,7 @@ export class NotificationsController {
     return { updated: await this.notifications.markAllRead(user.id) };
   }
 
+  @ApiOperation({ summary: 'Mark a notification as read' })
   @Post(':id/read')
   @HttpCode(200)
   @ApiNotFoundResponse({ description: 'No such notification of yours' })

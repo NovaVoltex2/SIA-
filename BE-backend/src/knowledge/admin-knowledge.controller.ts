@@ -7,6 +7,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOperation,
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -43,7 +44,10 @@ export class AdminKnowledgeController {
     private readonly retrieval: RetrievalService,
   ) {}
 
-  /** Step 1: declares the document and gets a presigned `PUT` URL. Then confirm. */
+  @ApiOperation({
+    summary: 'Start uploading a document',
+    description: 'Step 1: declares the document and gets a presigned `PUT` URL. Then confirm.',
+  })
   @Post('upload-url')
   @ApiCreatedResponse({ description: 'The pending document and the upload to perform' })
   @Audited('knowledge.created', { ...RESOURCE, idFromResult: 'id' })
@@ -51,7 +55,12 @@ export class AdminKnowledgeController {
     return this.knowledge.createUploadUrl(body);
   }
 
-  /** Step 2: checks the uploaded file and queues its ingestion (status `uploaded` → `processing` → `ready`). */
+  @ApiOperation({
+    summary: 'Finish uploading a document',
+    description:
+      'Step 2: checks the uploaded file and queues its ingestion (status `uploaded` → `processing` → ' +
+      '`ready`).',
+  })
   @Post(':id/confirm')
   @HttpCode(200)
   @ApiConflictResponse({ description: 'Not uploaded yet' })
@@ -61,7 +70,10 @@ export class AdminKnowledgeController {
     return this.knowledge.confirm(id);
   }
 
-  /** A replacement file (new version); confirm it like the first one. */
+  @ApiOperation({
+    summary: 'Replace a document with a new version',
+    description: 'A replacement file (new version); confirm it like the first one.',
+  })
   @Post(':id/upload-url')
   @ApiConflictResponse({ description: 'The document is being processed' })
   @Audited('knowledge.version_created', { ...RESOURCE, idParam: 'id' })
@@ -72,16 +84,19 @@ export class AdminKnowledgeController {
     return this.knowledge.createVersionUploadUrl(id, body);
   }
 
+  @ApiOperation({ summary: 'List the knowledge documents' })
   @Get()
   list(@Query({ schema: knowledgeListQuerySchema }) query: KnowledgeListQuery) {
     return this.knowledge.list(query);
   }
 
+  @ApiOperation({ summary: 'Get a knowledge document' })
   @Get(':id')
   get(@Param('id', { schema: objectId }) id: string) {
     return this.knowledge.view(id);
   }
 
+  @ApiOperation({ summary: "Update a document's details" })
   @Patch(':id')
   @Audited('knowledge.updated', {
     ...RESOURCE,
@@ -95,7 +110,7 @@ export class AdminKnowledgeController {
     return this.knowledge.update(id, body);
   }
 
-  /** The assistant may now answer from it. */
+  @ApiOperation({ summary: 'Publish a document', description: 'The assistant may now answer from it.' })
   @Post(':id/publish')
   @HttpCode(200)
   @ApiConflictResponse({ description: 'Not ready' })
@@ -104,6 +119,7 @@ export class AdminKnowledgeController {
     return this.knowledge.publish(id);
   }
 
+  @ApiOperation({ summary: 'Unpublish a document', description: 'The assistant stops answering from it.' })
   @Post(':id/unpublish')
   @HttpCode(200)
   @Audited('knowledge.unpublished', { ...RESOURCE, idParam: 'id' })
@@ -111,6 +127,10 @@ export class AdminKnowledgeController {
     return this.knowledge.unpublish(id);
   }
 
+  @ApiOperation({
+    summary: 'Process a document again',
+    description: 'After a failure, or a change of embedding model. The old content stays in use until it ends.',
+  })
   @Post(':id/reingest')
   @HttpCode(200)
   @ApiConflictResponse({ description: 'Pending or processing' })
@@ -119,6 +139,7 @@ export class AdminKnowledgeController {
     return this.knowledge.reingest(id);
   }
 
+  @ApiOperation({ summary: 'Delete a document', description: 'Permanently, with its file and its searchable content.' })
   @Delete(':id')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Deleted with its file and chunks' })
@@ -127,14 +148,20 @@ export class AdminKnowledgeController {
     return this.knowledge.remove(id);
   }
 
-  /** What retrieval finds for a query, with scores (to check documents and tune RAG_MIN_SCORE). */
+  @ApiOperation({
+    summary: 'Test what a search finds',
+    description: 'What retrieval finds for a query, with scores (to check documents and tune RAG_MIN_SCORE).',
+  })
   @Post('search')
   @HttpCode(200)
   search(@Body({ schema: knowledgeSearchSchema }) body: KnowledgeSearchInput) {
     return this.retrieval.preview(body);
   }
 
-  /** The grounded answer the assistant would give, with citations. */
+  @ApiOperation({
+    summary: 'Test the answer to a question',
+    description: 'The grounded answer the assistant would give, with citations.',
+  })
   @Post('answer')
   @HttpCode(200)
   answer(@Body({ schema: knowledgeSearchSchema }) body: KnowledgeSearchInput) {

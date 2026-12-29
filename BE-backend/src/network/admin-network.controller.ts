@@ -17,6 +17,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { objectId } from '../users/users.schemas.js';
@@ -55,11 +56,13 @@ import { changedFields } from '../audit/audit.types.js';
 export class AdminCategoriesController {
   constructor(private readonly categories: CategoriesService) {}
 
+  @ApiOperation({ summary: 'List every category', description: 'Inactive ones included.' })
   @Get()
   list() {
     return this.categories.listAll();
   }
 
+  @ApiOperation({ summary: 'Create a category' })
   @Post()
   @Audited('category.created', { resourceType: 'category', idFromResult: 'slug' })
   @ApiConflictResponse({ description: 'The slug is taken' })
@@ -67,7 +70,10 @@ export class AdminCategoriesController {
     return this.categories.create(body);
   }
 
-  /** Slugs never change (providers and requests refer to them); deactivate instead. */
+  @ApiOperation({
+    summary: 'Update a category',
+    description: 'Slugs never change (providers and requests refer to them); deactivate instead.',
+  })
   @Patch(':slug')
   @Audited('category.updated', { resourceType: 'category', idParam: 'slug', meta: ({ body }) => ({ fields: changedFields(body) }) })
   @ApiNotFoundResponse({ description: 'No such category' })
@@ -88,7 +94,10 @@ export class AdminCategoriesController {
 export class AdminProvidersController {
   constructor(private readonly providers: ProvidersService) {}
 
-  /** Starts as `pending`: not in the directory until verified. */
+  @ApiOperation({
+    summary: 'Register a provider',
+    description: 'Starts as `pending`: not in the directory until verified.',
+  })
   @Post()
   @Audited('provider.created', { resourceType: 'provider', idFromResult: 'id' })
   @ApiBadRequestResponse({ description: 'Invalid body, or unknown categories' })
@@ -96,16 +105,22 @@ export class AdminProvidersController {
     return this.providers.create(body);
   }
 
+  @ApiOperation({
+    summary: 'List and search providers',
+    description: 'Any verification status, unlike the public directory. Archived providers only on request.',
+  })
   @Get()
   list(@Query({ schema: adminProvidersQuerySchema }) query: AdminProvidersQuery) {
     return this.providers.adminSearch(query);
   }
 
+  @ApiOperation({ summary: 'Get a provider' })
   @Get(':id')
   get(@Param('id', { schema: objectId }) id: string) {
     return this.providers.get(id);
   }
 
+  @ApiOperation({ summary: 'Update a provider' })
   @Patch(':id')
   @Audited('provider.updated', { resourceType: 'provider', idParam: 'id', meta: ({ body }) => ({ fields: changedFields(body) }) })
   update(
@@ -115,7 +130,10 @@ export class AdminProvidersController {
     return this.providers.update(id, body);
   }
 
-  /** Archives: hidden everywhere, kept so past referrals still resolve. */
+  @ApiOperation({
+    summary: 'Archive a provider',
+    description: 'Archives: hidden everywhere, kept so past referrals still resolve.',
+  })
   @Delete(':id')
   @Audited('provider.archived', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(204)
@@ -124,6 +142,10 @@ export class AdminProvidersController {
     await this.providers.archive(id);
   }
 
+  @ApiOperation({
+    summary: 'Verify a provider',
+    description: 'Lists it in the public directory once it is active. It needs at least one contact method.',
+  })
   @Post(':id/verify')
   @Audited('provider.verified', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(200)
@@ -135,7 +157,10 @@ export class AdminProvidersController {
     return this.providers.verify(id, body.note);
   }
 
-  /** Takes the provider out of the directory; the note says why (shown to admins). */
+  @ApiOperation({
+    summary: 'Reject a provider',
+    description: 'Takes the provider out of the directory; the note says why (shown to admins).',
+  })
   @Post(':id/reject')
   @Audited('provider.rejected', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(200)
@@ -146,6 +171,7 @@ export class AdminProvidersController {
     return this.providers.reject(id, body.note);
   }
 
+  @ApiOperation({ summary: 'Add a service to a provider' })
   @Post(':id/services')
   @Audited('provider.service_added', { resourceType: 'provider', idParam: 'id' })
   addService(
@@ -155,6 +181,7 @@ export class AdminProvidersController {
     return this.providers.addService(id, body);
   }
 
+  @ApiOperation({ summary: "Update a provider's service" })
   @Patch(':id/services/:serviceId')
   @Audited('provider.service_updated', { resourceType: 'provider', idParam: 'id', meta: ({ body }) => ({ fields: changedFields(body) }) })
   updateService(
@@ -165,6 +192,7 @@ export class AdminProvidersController {
     return this.providers.updateService(id, serviceId, body);
   }
 
+  @ApiOperation({ summary: "Remove a provider's service" })
   @Delete(':id/services/:serviceId')
   @Audited('provider.service_removed', { resourceType: 'provider', idParam: 'id' })
   @HttpCode(204)

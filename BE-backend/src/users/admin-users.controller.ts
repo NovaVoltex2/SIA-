@@ -8,6 +8,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -32,7 +33,10 @@ import { changedFields } from '../audit/audit.types.js';
 export class AdminUsersController {
   constructor(private readonly users: UsersService) {}
 
-  /** Staff or admin account with a temporary password (or invite by email: `POST /admin/invites`). */
+  @ApiOperation({
+    summary: 'Create a staff or admin account',
+    description: 'Staff or admin account with a temporary password (or invite by email: `POST /admin/invites`).',
+  })
   @Post()
   @Audited('user.created', {
     resourceType: 'user',
@@ -45,6 +49,7 @@ export class AdminUsersController {
     return this.users.createStaff(body);
   }
 
+  @ApiOperation({ summary: 'List and search accounts' })
   @Get()
   @Audited('user.listed', { resourceType: 'user' })
   @ApiOkResponse({ description: '{ items, nextCursor }, newest first' })
@@ -52,6 +57,7 @@ export class AdminUsersController {
     return this.users.list(query);
   }
 
+  @ApiOperation({ summary: 'Get an account' })
   @Get(':id')
   @Audited('user.viewed', { resourceType: 'user', idParam: 'id' })
   @ApiNotFoundResponse({ description: 'No such user' })
@@ -59,7 +65,10 @@ export class AdminUsersController {
     return this.users.get(id);
   }
 
-  /** Roles, status (disabling signs the user out everywhere), name, provider. */
+  @ApiOperation({
+    summary: 'Update an account',
+    description: 'Roles, status (disabling signs the user out everywhere), name, provider.',
+  })
   @Patch(':id')
   @Audited(userChangeAction, { resourceType: 'user', idParam: 'id', meta: userChangeMeta })
   @ApiNotFoundResponse({ description: 'No such user' })
@@ -70,7 +79,10 @@ export class AdminUsersController {
     return this.users.update(id, body);
   }
 
-  /** Lost phone and recovery codes. Check who is asking first: afterwards the password is enough. */
+  @ApiOperation({
+    summary: "Turn off someone's two-step login",
+    description: 'Lost phone and recovery codes. Check who is asking first: afterwards the password is enough.',
+  })
   @Delete(':id/mfa')
   @HttpCode(204)
   @Audited('user.mfa_reset', { resourceType: 'user', idParam: 'id' })

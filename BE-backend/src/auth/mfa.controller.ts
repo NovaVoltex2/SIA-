@@ -8,6 +8,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -48,6 +49,7 @@ export class MfaController {
     this.required = mfaRequired(config);
   }
 
+  @ApiOperation({ summary: 'Check your two-step login' })
   @Get()
   @WithoutMfa(true)
   @ApiOkResponse({ description: '{ enabled, required, recoveryCodesLeft }' })
@@ -59,7 +61,10 @@ export class MfaController {
     return { enabled, required: this.required && hasAnyRole(user, MFA_REQUIRED_ROLES), recoveryCodesLeft };
   }
 
-  /** Asks for the password: a stolen access token must not be able to add its own authenticator. */
+  @ApiOperation({
+    summary: 'Start setting up two-step login',
+    description: 'Asks for the password: a stolen access token must not be able to add its own authenticator.',
+  })
   @Post('enroll')
   @HttpCode(200)
   @WithoutMfa(true)
@@ -71,7 +76,10 @@ export class MfaController {
     return this.mfa.enroll(user.id, user.email);
   }
 
-  /** Stages a new authenticator; the current one keeps working until `confirm`. */
+  @ApiOperation({
+    summary: 'Start moving to a new authenticator',
+    description: 'Stages a new authenticator; the current one keeps working until `confirm`.',
+  })
   @Post('replace')
   @HttpCode(200)
   @Authenticate({ mfa: true })
@@ -83,10 +91,12 @@ export class MfaController {
     return this.mfa.enroll(user.id, user.email, { replace: true });
   }
 
-  /**
-   * Turns the new authenticator on, with its first code. Every session is signed out (they had
-   * no second factor, or the old one), so the client signs in again with the next code.
-   */
+  @ApiOperation({
+    summary: 'Confirm the authenticator with a code',
+    description:
+      'Turns the new authenticator on, with its first code. Every session is signed out (they had no ' +
+      'second factor, or the old one), so the client signs in again with the next code.',
+  })
   @Post('confirm')
   @HttpCode(200)
   @WithoutMfa(true)
@@ -101,7 +111,7 @@ export class MfaController {
     return { recoveryCodes };
   }
 
-  /** Replaces every recovery code, used or not. */
+  @ApiOperation({ summary: 'Get new recovery codes', description: 'Replaces every recovery code, used or not.' })
   @Post('recovery-codes')
   @HttpCode(200)
   @Authenticate({ mfa: true })
@@ -112,7 +122,10 @@ export class MfaController {
     return { recoveryCodes: await this.mfa.generateRecoveryCodes(user.id) };
   }
 
-  /** Where the role requires two-step login, use replace instead. */
+  @ApiOperation({
+    summary: 'Turn off two-step login',
+    description: 'Where the role requires two-step login, use replace instead.',
+  })
   @Post('disable')
   @HttpCode(204)
   @Authenticate({ mfa: true })

@@ -6,6 +6,7 @@ import {
   ApiBearerAuth,
   ApiForbiddenResponse,
   ApiNoContentResponse,
+  ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -31,8 +32,11 @@ import { PasswordsService } from './passwords.service.js';
 export class PasswordsController {
   constructor(private readonly passwords: PasswordsService) {}
 
-  /** Emails a link to `WEB_APP_URL/reset-password?token=…`. Same answer for every address. */
   @Public()
+  @ApiOperation({
+    summary: 'Ask for a password reset email',
+    description: 'Emails a link to `WEB_APP_URL/reset-password?token=…`. Same answer for every address.',
+  })
   @Post('forgot')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'If the address has an account, a link is on its way' })
@@ -41,8 +45,11 @@ export class PasswordsController {
     this.passwords.requestReset(body.email);
   }
 
-  /** Sets the password from an emailed link and signs every device out. Then sign in as usual. */
   @Public()
+  @ApiOperation({
+    summary: 'Set a new password from the emailed link',
+    description: 'Sets the password from an emailed link and signs every device out. Then sign in as usual.',
+  })
   @Post('reset')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'The new password is set' })
@@ -51,7 +58,10 @@ export class PasswordsController {
     await this.passwords.reset(body.token, body.password);
   }
 
-  /** Signs every device out, this one included: sign in again with the new password. */
+  @ApiOperation({
+    summary: 'Change your password',
+    description: 'Signs every device out, this one included: sign in again with the new password.',
+  })
   @Post('change')
   @HttpCode(204)
   @WithoutMfa(true)
