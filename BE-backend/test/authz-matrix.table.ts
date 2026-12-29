@@ -147,6 +147,9 @@ export const MATRIX: Record<string, MatrixRow> = {
   'POST /api/v1/auth/refresh': { expect: PUBLIC },
   'POST /api/v1/auth/sign-out': { expect: PUBLIC },
   'GET /api/v1/auth/me': { expect: SIGNED_IN },
+  'POST /api/v1/auth/password/forgot': { expect: PUBLIC },
+  'POST /api/v1/auth/password/reset': { expect: PUBLIC },
+  'POST /api/v1/auth/password/change': { expect: SIGNED_IN },
   // Two-step login: staff. The last three also need a sign-in that used a second factor, which
   // these callers don't have: authentication answers 401 before the role is checked.
   'GET /api/v1/auth/mfa': { expect: STAFF },
@@ -299,6 +302,11 @@ export const MATRIX: Record<string, MatrixRow> = {
 
   // Audit trail: super admins only
   'GET /api/v1/admin/audit-logs': { expect: only('super_admin') },
+
+  // The assistant's chat model: super admins only (DELETE only restores the default)
+  'GET /api/v1/admin/ai-model': { expect: only('super_admin') },
+  'PUT /api/v1/admin/ai-model': { expect: only('super_admin') },
+  'DELETE /api/v1/admin/ai-model': { expect: only('super_admin') },
 
   // Notifications: any signed-in account, own rows only
   'GET /api/v1/notifications': { expect: SIGNED_IN },

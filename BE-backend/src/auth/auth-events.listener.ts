@@ -23,7 +23,9 @@ export class AuthEventsListener implements OnModuleInit, OnModuleDestroy {
       this.authentication.events$.subscribe((event) => {
         const suspicious = event.type === 'refresh-token-reused' || (event.type === 'mfa-failed' && event.locked);
         const level = suspicious ? 'warn' : 'log';
-        this.logger[level](`authentication: ${event.type}`, { event });
+        // Without the address someone typed in the "forgot password" form: it is personal data.
+        const { email: _, ...logged } = event as typeof event & { email?: string };
+        this.logger[level](`authentication: ${event.type}`, { event: logged });
       }),
       this.authorization.events$.subscribe((event) => {
         this.logger.warn('authorization denied', {

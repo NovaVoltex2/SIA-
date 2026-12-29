@@ -7,6 +7,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { objectId } from '../users/users.schemas.js';
@@ -37,10 +38,12 @@ import { Audited } from '../audit/audited.decorator.js';
 export class StudentRequestsController {
   constructor(private readonly requests: StudentRequestsService) {}
 
-  /**
-   * Asks for help. Optionally names a provider from the directory, and consents to share with
-   * it in the same call; otherwise triage proposes one and asks for consent later.
-   */
+  @ApiOperation({
+    summary: 'Ask for help',
+    description:
+      'Asks for help. Optionally names a provider from the directory, and consents to share with it in ' +
+      'the same call; otherwise triage proposes one and asks for consent later.',
+  })
   @Post()
   @ApiCreatedResponse({ description: 'The request, with its reference (SIA-YYYY-NNNNNN)' })
   @ApiBadRequestResponse({ description: 'Unknown category, or a provider not taking referrals' })
@@ -48,17 +51,23 @@ export class StudentRequestsController {
     return this.requests.create(body);
   }
 
+  @ApiOperation({ summary: 'List your requests' })
   @Get()
   list(@Query({ schema: studentRequestsQuerySchema }) query: StudentRequestsQuery) {
     return this.requests.list(query);
   }
 
+  @ApiOperation({ summary: 'Get one of your requests', description: 'With its referrals.' })
   @Get(':ref')
   @Audited('request.viewed', { resourceType: 'assistance_request', idParam: 'ref' })
   get(@Param('ref', { schema: requestRef }) ref: string) {
     return this.requests.get(ref);
   }
 
+  @ApiOperation({
+    summary: 'Withdraw a request',
+    description: 'Ends any active referral and revokes the consents given for it.',
+  })
   @Post(':ref/withdraw')
   @HttpCode(200)
   withdraw(
@@ -68,7 +77,10 @@ export class StudentRequestsController {
     return this.requests.withdraw(ref, body.note);
   }
 
-  /** Confirms a resolved request is done. */
+  @ApiOperation({
+    summary: 'Close a resolved request',
+    description: 'Confirms the help is done. Only a `resolved` request can be closed this way.',
+  })
   @Post(':ref/close')
   @HttpCode(200)
   close(
@@ -78,7 +90,10 @@ export class StudentRequestsController {
     return this.requests.close(ref, body.note);
   }
 
-  /** Consents to share with the proposed provider: `share_summary` is required. */
+  @ApiOperation({
+    summary: 'Agree to share a request with a provider',
+    description: 'Consents to share with the proposed provider: `share_summary` is required.',
+  })
   @Post(':ref/referrals/:referralId/consent')
   @HttpCode(200)
   consent(
@@ -89,6 +104,10 @@ export class StudentRequestsController {
     return this.requests.consent(ref, referralId, body);
   }
 
+  @ApiOperation({
+    summary: 'Refuse to share a request with a provider',
+    description: 'The proposed referral is cancelled; the request itself stays open.',
+  })
   @Post(':ref/referrals/:referralId/decline-consent')
   @HttpCode(200)
   declineConsent(
@@ -98,6 +117,10 @@ export class StudentRequestsController {
     return this.requests.declineConsent(ref, referralId);
   }
 
+  @ApiOperation({
+    summary: 'Take back a consent',
+    description: 'The provider loses access and an active referral is cancelled.',
+  })
   @Post(':ref/consents/:consentId/revoke')
   @HttpCode(200)
   revokeConsent(
@@ -107,6 +130,10 @@ export class StudentRequestsController {
     return this.requests.revokeConsent(ref, consentId);
   }
 
+  @ApiOperation({
+    summary: 'Read the messages with a provider',
+    description: 'Empty until the provider can see the case.',
+  })
   @Get(':ref/referrals/:referralId/messages')
   @Audited('referral.messages_viewed', { resourceType: 'referral', idParam: 'referralId' })
   messages(
@@ -116,6 +143,10 @@ export class StudentRequestsController {
     return this.requests.messages(ref, referralId);
   }
 
+  @ApiOperation({
+    summary: 'Send a message to a provider',
+    description: 'If the provider asked for information, the reply puts the referral back to `sent`.',
+  })
   @Post(':ref/referrals/:referralId/messages')
   postMessage(
     @Param('ref', { schema: requestRef }) ref: string,

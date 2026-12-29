@@ -38,6 +38,15 @@ export const refreshTokenSchema = z.strictObject({
 });
 export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 
+export const forgotPasswordSchema = z.strictObject({ email });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.strictObject({ token: z.string().min(1).max(512), password: newPassword });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const changePasswordSchema = z.strictObject({ currentPassword, newPassword });
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
 /** Starting, replacing or turning off two-step login asks for the password again. */
 export const mfaEnrollSchema = z.strictObject({ password: currentPassword });
 export type MfaEnrollInput = z.infer<typeof mfaEnrollSchema>;

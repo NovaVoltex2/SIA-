@@ -1,3 +1,5 @@
+import { escapeHtml } from '../common/escape-html.js';
+
 /**
  * The invite email, English then French (the invitee's language isn't known yet). It says who
  * the platform is and links to the accept page; nothing about the inviter or the roles.
@@ -25,8 +27,4 @@ export function renderInviteEmail(link: string, ttlHours: number) {
     "<p>Si vous n'attendiez pas ce message, ignorez-le.</p>",
   ].join('\n');
   return { subject, text, html };
-}
-
-function escapeHtml(value: string) {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

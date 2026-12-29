@@ -5,7 +5,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
-import { authenticationOptions } from './auth/authentication.config.js';
+import { apiAuthenticationOptions } from './auth/authentication.config.js';
 import { EncryptionModule } from './common/encryption/encryption.module.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
 import { envSchema } from './config/env.schema.js';
@@ -52,7 +52,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
     // Every route needs a signed-in user unless marked @Public(), and a @Can() check or @Can.Anyone().
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: authenticationOptions,
+      useFactory: apiAuthenticationOptions,
     }),
     AuthorizationModule.forRoot(),
 

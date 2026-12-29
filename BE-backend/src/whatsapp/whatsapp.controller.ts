@@ -10,6 +10,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -59,20 +60,24 @@ export class MyWhatsAppController {
     private readonly channel: WhatsAppChannel,
   ) {}
 
-  /** Whether a number is linked (never which one), and whether SIA's WhatsApp is set up at all. */
   @Can(WhatsAppPolicy, 'link')
+  @ApiOperation({
+    summary: 'Check whether your WhatsApp is linked',
+    description: "Whether a number is linked (never which one), and whether SIA's WhatsApp is set up at all.",
+  })
   @Get()
   @ApiOkResponse({ description: '{ linked, available }' })
   async status(@CurrentUser() user: User) {
     return { linked: await this.links.isLinked(user.id), available: this.channel.enabled };
   }
 
-  /**
-   * Unlinks the student's number: SIA no longer answers it as them and WhatsApp notifications
-   * stop (`skipped`). Requests and conversations stay. 204 whether or not one was linked.
-   * Audited through the `whatsapp.number_unlinked` event.
-   */
   @Can(WhatsAppPolicy, 'link')
+  @ApiOperation({
+    summary: 'Unlink your WhatsApp number',
+    description:
+      'SIA no longer answers the number as you, and WhatsApp notifications stop. Your requests and ' +
+      'conversations stay. 204 whether or not one was linked.',
+  })
   @Delete()
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'No number is linked any more' })
@@ -80,12 +85,14 @@ export class MyWhatsAppController {
     await this.links.unlink(user.id);
   }
 
-  /**
-   * A 6-digit code, valid 10 minutes and once, to send from WhatsApp as `LINK <code>`.
-   * Asking again replaces the previous code.
-   */
   @Can(WhatsAppPolicy, 'link')
   @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
+  @ApiOperation({
+    summary: 'Get a code to link your WhatsApp',
+    description:
+      'A 6-digit code, valid 10 minutes and once, to send from WhatsApp as `LINK <code>`. Asking again ' +
+      'replaces the previous code.',
+  })
   @Post('link-code')
   @ApiCreatedResponse({ description: '{ code, expiresAt, expiresInSeconds, instructions }' })
   @ApiTooManyRequestsResponse({ description: 'More than 5 codes in 10 minutes' })
@@ -122,6 +129,10 @@ const SESSION = { resourceType: 'whatsapp_session' } as const;
 export class AdminWhatsAppController {
   constructor(private readonly admin: WhatsAppAdminService) {}
 
+  @ApiOperation({
+    summary: "Check SIA's WhatsApp connection",
+    description: 'Answers `enabled: false` when the channel is not configured.',
+  })
   @Get('status')
   @ApiOkResponse({ description: '{ provider, enabled, reachable, connected, loggedIn }' })
   @Audited('whatsapp.status_viewed', SESSION)
@@ -129,7 +140,10 @@ export class AdminWhatsAppController {
     return this.admin.status();
   }
 
-  /** Connects the gateway to WhatsApp (needed before a QR exists). Already connected is fine. */
+  @ApiOperation({
+    summary: "Connect SIA's WhatsApp gateway",
+    description: 'Connects the gateway to WhatsApp (needed before a QR exists). Already connected is fine.',
+  })
   @Post('connect')
   @HttpCode(200)
   @ApiOkResponse({ description: 'The status after connecting' })
@@ -138,11 +152,13 @@ export class AdminWhatsAppController {
     return this.admin.connect();
   }
 
-  /**
-   * The pairing QR as `{ image: "data:image/png;base64,…" }`, straight from the gateway and
-   * never cached (it pairs the number to whoever scans it). It changes every few seconds:
-   * poll it until the status says `loggedIn`.
-   */
+  @ApiOperation({
+    summary: 'Get the QR code that pairs the phone',
+    description:
+      'The pairing QR as `{ image: "data:image/png;base64,…" }`, straight from the gateway and never ' +
+      'cached (it pairs the number to whoever scans it). It changes every few seconds: poll it until ' +
+      'the status says `loggedIn`.',
+  })
   @Get('qr')
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
@@ -153,7 +169,10 @@ export class AdminWhatsAppController {
     return this.admin.qr();
   }
 
-  /** Unpairs the number; WhatsApp stops working until it is paired again by QR. */
+  @ApiOperation({
+    summary: "Unpair SIA's WhatsApp number",
+    description: 'Unpairs the number; WhatsApp stops working until it is paired again by QR.',
+  })
   @Post('logout')
   @HttpCode(200)
   @ApiOkResponse({ description: 'The status after logging out' })

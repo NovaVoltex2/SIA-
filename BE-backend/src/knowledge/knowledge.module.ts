@@ -6,6 +6,7 @@ import { KnowledgeChunksRepository } from './knowledge-chunks.repository.js';
 import { KnowledgeDocumentsRepository } from './knowledge-documents.repository.js';
 import { KnowledgeIngestionService } from './knowledge-ingestion.service.js';
 import { KnowledgePolicy } from './knowledge.policy.js';
+import { StalledIngestion } from './stalled-ingestion.js';
 import {
   KnowledgeChunkEntity,
   KnowledgeChunkSchema,
@@ -38,7 +39,8 @@ import { RetrievalService } from './retrieval.service.js';
     KnowledgePolicy,
     { provide: IngestionScheduler, useClass: QueueIngestionScheduler },
     KnowledgeIngestJobHandler,
+    StalledIngestion,
   ],
-  exports: [RetrievalService, KnowledgeIngestionService],
+  exports: [RetrievalService, KnowledgeIngestionService, StalledIngestion],
 })
 export class KnowledgeModule {}

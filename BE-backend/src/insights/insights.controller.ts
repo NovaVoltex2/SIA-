@@ -4,6 +4,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiForbiddenResponse,
+  ApiOperation,
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
@@ -32,37 +33,55 @@ import { InsightsService } from './insights.service.js';
 export class InsightsController {
   constructor(private readonly insights: InsightsService) {}
 
-  /** Requests by status and urgency, open vs closed, escalations. */
+  @ApiOperation({
+    summary: 'Request totals',
+    description: 'Requests by status and urgency, open vs closed, escalations.',
+  })
   @Get('overview')
   overview(@Query({ schema: insightsQuerySchema }) query: InsightsQuery) {
     return this.insights.overview(query);
   }
 
-  /** Requests per category, optionally in `week` or `month` buckets (UTC). */
+  @ApiOperation({
+    summary: 'Requests by category',
+    description: 'Requests per category, optionally in `week` or `month` buckets (UTC).',
+  })
   @Get('requests-by-category')
   requestsByCategory(@Query({ schema: byCategoryQuerySchema }) query: ByCategoryQuery) {
     return this.insights.requestsByCategory(query);
   }
 
-  /** Median and 90th percentile, in milliseconds, from the status history. */
+  @ApiOperation({
+    summary: 'Response times',
+    description: 'Median and 90th percentile, in milliseconds, from the status history.',
+  })
   @Get('response-times')
   responseTimes(@Query({ schema: insightsQuerySchema }) query: InsightsQuery) {
     return this.insights.responseTimes(query);
   }
 
-  /** Referrals proposed in the range, by current status, overall and per provider. */
+  @ApiOperation({
+    summary: 'Referral outcomes',
+    description: 'Referrals proposed in the range, by current status, overall and per provider.',
+  })
   @Get('referral-outcomes')
   referralOutcomes(@Query({ schema: insightsQuerySchema }) query: InsightsQuery) {
     return this.insights.referralOutcomes(query);
   }
 
-  /** Active referrals per provider right now, with its accepting flag. */
+  @ApiOperation({
+    summary: 'Current load per provider',
+    description: 'Active referrals per provider right now, with its accepting flag.',
+  })
   @Get('providers/load')
   providersLoad(@Query({ schema: insightsQuerySchema }) query: InsightsQuery) {
     return this.insights.providersLoad(query);
   }
 
-  /** One dataset (`dataset=overview|requests-by-category|...`) as a CSV download. */
+  @ApiOperation({
+    summary: 'Download a report as CSV',
+    description: 'One dataset (`dataset=overview|requests-by-category|...`) as a CSV download.',
+  })
   @Get('export.csv')
   @ApiProduces('text/csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')

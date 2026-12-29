@@ -1,19 +1,17 @@
 import { readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { envSchema } from '../config/env.schema.js';
-import { FakeChatModel } from '../llm/fake-chat.model.js';
-import { FakeEmbeddingModel } from '../llm/fake-embedding.model.js';
-import { GeminiChatModel, GeminiEmbeddingModel } from '../llm/gemini.models.js';
-import { resolveLlmSettings } from '../llm/llm.config.js';
+import { LLM_ENV_KEYS, resolveLlmSettings } from '../llm/llm.config.js';
 import { LlmService } from '../llm/llm.service.js';
+import { createChatModel, createEmbeddingModel } from '../llm/model-factory.js';
 import { formatReport, loadEvalSet, runRagEval } from '../knowledge/evaluation/rag-eval.js';
 
 /**
  * `pnpm run eval:rag [-- <set.json>...] [--json] [--min-hit-rate=0.8] [--min-citation-accuracy=0.8]`
  *
  * Runs the RAG evaluation sets (default: every `test/fixtures/eval/*.json`) with the models from
- * the environment (LLM_PROVIDER, GEMINI_*, EMBEDDING_DIMENSIONS, RAG_MIN_SCORE): the fake
- * models by default, Gemini when configured. Exits 1 when a minimum isn't met.
+ * the environment (LLM_PROVIDER, EMBEDDING_PROVIDER, GEMINI_*, OLLAMA_*, EMBEDDING_DIMENSIONS, RAG_MIN_SCORE): the fake
+ * models by default, Gemini or a local model when configured. Exits 1 when a minimum isn't met.
  */
 async function main() {
   const args = process.argv.slice(2);
@@ -29,30 +27,9 @@ async function main() {
     files = (await readdir(dir)).filter((name) => name.endsWith('.json')).map((name) => join(dir, name));
   }
 
-  const env = envSchema
-    .pick({
-      NODE_ENV: true,
-      LLM_PROVIDER: true,
-      GEMINI_API_KEY: true,
-      GEMINI_CHAT_MODEL: true,
-      GEMINI_EMBEDDING_MODEL: true,
-      EMBEDDING_DIMENSIONS: true,
-      LLM_TIMEOUT_MS: true,
-      LLM_MAX_OUTPUT_TOKENS: true,
-      LLM_MAX_INPUT_TOKENS: true,
-      LLM_TURN_TOKEN_BUDGET: true,
-      RAG_MIN_SCORE: true,
-    })
-    .parse(process.env);
+  const env = envSchema.pick(LLM_ENV_KEYS).parse(process.env);
   const settings = resolveLlmSettings(env);
-  const llm =
-    settings.provider === 'gemini'
-      ? new LlmService(
-          new GeminiChatModel(settings.chatModel, settings.apiKey!),
-          new GeminiEmbeddingModel(settings.embeddingModel, settings.dimensions, settings.apiKey!),
-          settings,
-        )
-      : new LlmService(new FakeChatModel(settings.chatModel), new FakeEmbeddingModel(settings.dimensions, settings.embeddingModel), settings);
+  const llm = new LlmService(createChatModel(settings), createEmbeddingModel(settings), settings);
 
   let failed = false;
   for (const file of files) {

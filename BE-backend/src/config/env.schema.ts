@@ -113,7 +113,7 @@ export const envSchema = z.object({
   QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
 
   // ── Notifications (src/notifications) ─────────────────────────────────────
-  /** The web app, linked from emails ("sign in to view"). Unset: no link. */
+  /** The web app, linked from emails. Unset: notifications carry no link; staff invites and password reset answer 503. */
   WEB_APP_URL: blankAsUnset(z.url()),
   /** A pending email/SMS row whose message hasn't been handled after this long is enqueued again. */
   NOTIFICATIONS_SWEEP_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
@@ -158,16 +158,40 @@ export const envSchema = z.object({
   /** Outbound messages per minute for the whole number, across every instance. */
   WHATSAPP_MAX_OUTBOUND_GLOBAL_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(60),
 
-  // ── AI (SIA Intelligence): Gemini in production, a deterministic fake elsewhere ──
+  // ── AI (SIA Intelligence): Gemini in production, a local model or a deterministic fake elsewhere ──
   /**
-   * `gemini` or `fake`. Unset: `fake` outside production. Production refuses to start unless it
-   * is `gemini` with a GEMINI_API_KEY (checked by src/llm/llm.config.ts at boot).
+   * `gemini`, `ollama` (a model on your own machine) or `fake`. Unset: `fake` outside production.
+   * Production refuses to start unless it is `gemini` with a GEMINI_API_KEY (checked by
+   * src/llm/llm.config.ts at boot). It is the default chat model: a super admin can switch it
+   * while the app runs (`PUT /admin/ai-model`).
    */
-  LLM_PROVIDER: blankAsUnset(z.enum(['gemini', 'fake'])),
+  LLM_PROVIDER: blankAsUnset(z.enum(['gemini', 'ollama', 'fake'])),
+  /**
+   * Who makes the embeddings (document search). Unset: the same as LLM_PROVIDER. Only changed
+   * here, never by the API: every document must be ingested again after a change.
+   */
+  EMBEDDING_PROVIDER: blankAsUnset(z.enum(['gemini', 'ollama', 'fake'])),
   /** Google AI Studio / Gemini API key (secret: Secrets Manager in production). */
   GEMINI_API_KEY: blankAsUnset(z.string().min(1)),
   GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-2.5-flash'),
   GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  /** The Ollama server. It sees (redacted) student messages, so keep it on a machine you control. */
+  OLLAMA_BASE_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://127.0.0.1:11434')
+    .transform((url) => url.replace(/\/+$/, '')),
+  /** Models to `ollama pull` first. */
+  OLLAMA_CHAT_MODEL: z.string().min(1).default('qwen3.5:2b'),
+  OLLAMA_EMBEDDING_MODEL: z.string().min(1).default('qwen3-embedding:0.6b'),
+  /** Context window in tokens (input + output). More needs more memory. */
+  OLLAMA_CONTEXT_TOKENS: z.coerce.number().int().min(2048).max(262_144).default(8192),
+  /** Each call to a local model is aborted after this long (LLM_TIMEOUT_MS is for the others). */
+  OLLAMA_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
+  /** How long Ollama keeps a model in memory after a call: `10m`, `0` (unload), `-1` (always). */
+  OLLAMA_KEEP_ALIVE: z
+    .string()
+    .regex(/^(-?\d+|\d+(s|m|h))$/, 'must look like 10m, 0 or -1')
+    .default('10m'),
   /** Vector size of the embeddings, and of the Atlas Vector Search index on knowledge_chunks. */
   EMBEDDING_DIMENSIONS: z.coerce.number().int().min(8).max(4096).default(768),
   /** Each model call is aborted after this long. */
@@ -180,7 +204,7 @@ export const envSchema = z.object({
   LLM_TURN_TOKEN_BUDGET: z.coerce.number().int().min(512).max(1_000_000).default(20_000),
   /**
    * Minimum Atlas vectorSearchScore (cosine mapped to 0..1) for a chunk to count as relevant.
-   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini, 0.6 for the fake
+   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini and Ollama, 0.6 for the fake
    * embeddings (llm.config.ts). Tune with `pnpm run eval:rag` on the real evaluation set.
    */
   RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),

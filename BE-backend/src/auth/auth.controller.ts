@@ -14,6 +14,7 @@ import {
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiTags,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
@@ -47,9 +48,12 @@ export class AuthController {
     private readonly audit: AuditService,
   ) {}
 
-  /** Student self-registration. Staff accounts are created by admins. */
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Sign up as a student',
+    description: 'Student self-registration. Staff accounts are created by admins.',
+  })
   @Post('register')
   @ApiCreatedResponse({ description: 'The new student account and its first tokens' })
   @ApiConflictResponse({ description: 'An account with this email already exists' })
@@ -72,6 +76,12 @@ export class AuthController {
 
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Sign in',
+    description:
+      'Returns the access token to send as `Authorization: Bearer`. An account with two-step login ' +
+      'also needs `code` or `recoveryCode`.',
+  })
   @Post('sign-in')
   @HttpCode(200)
   @ApiOkResponse({ description: '{ user, accessToken, expiresIn, refreshToken }' })
@@ -99,12 +109,14 @@ export class AuthController {
     return { user, ...tokens };
   }
 
-  /**
-   * Spends the refresh token and returns a new pair. Reusing a spent token is a 401 and
-   * revokes the whole sign-in (both holders must sign in again): it means it was stolen.
-   */
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Get a new access token',
+    description:
+      'Spends the refresh token and returns a new pair. Reusing a spent token is a 401 and revokes the ' +
+      'whole sign-in (both holders must sign in again): it means it was stolen.',
+  })
   @Post('refresh')
   @HttpCode(200)
   @ApiOkResponse({ description: '{ accessToken, expiresIn, refreshToken }' })
@@ -113,9 +125,12 @@ export class AuthController {
     return this.tokens.refresh(body.refreshToken);
   }
 
-  /** Signs this device out. Same answer for unknown tokens (RFC 7009). */
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Sign out of this device',
+    description: 'Signs this device out. Same answer for unknown tokens (RFC 7009).',
+  })
   @Post('sign-out')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'The refresh token no longer works' })
@@ -123,6 +138,7 @@ export class AuthController {
     await this.tokens.revoke(body.refreshToken);
   }
 
+  @ApiOperation({ summary: 'Get your account' })
   @Get('me')
   @WithoutMfa(true)
   @Can.Anyone()

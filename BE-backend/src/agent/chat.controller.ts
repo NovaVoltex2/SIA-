@@ -8,6 +8,7 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
@@ -43,6 +44,7 @@ export class ChatController {
     private readonly agent: AgentService,
   ) {}
 
+  @ApiOperation({ summary: 'Start a conversation with the assistant' })
   @Post()
   @ApiCreatedResponse({ description: 'The new conversation' })
   @Audited('conversation.created', { resourceType: 'conversation', idFromResult: 'id' })
@@ -50,13 +52,13 @@ export class ChatController {
     return this.conversations.create(user, body);
   }
 
-  /** Your conversations, most recently active first. */
+  @ApiOperation({ summary: 'List your conversations', description: 'Most recently active first.' })
   @Get()
   list(@CurrentUser() user: User, @Query({ schema: conversationListQuerySchema }) query: ConversationListQuery) {
     return this.conversations.list(user, query);
   }
 
-  /** The conversation's messages, oldest first (decrypted). */
+  @ApiOperation({ summary: "Read a conversation's messages", description: 'Oldest first.' })
   @Get(':id/messages')
   @Audited('conversation.viewed', { resourceType: 'conversation', idParam: 'id' })
   messages(
@@ -67,12 +69,14 @@ export class ChatController {
     return this.conversations.messages(user, id, query);
   }
 
-  /**
-   * Sends a message; the reply streams back as server-sent events: `meta`, `token` (text as it
-   * is written), then `done` with the stored message (its final text, citations, suggested
-   * providers) and the conversation, or `error` with a message telling the student how to
-   * reach a person. A crisis message gets emergency guidance and is escalated to staff.
-   */
+  @ApiOperation({
+    summary: 'Send the assistant a message',
+    description:
+      'Sends a message; the reply streams back as server-sent events: `meta`, `token` (text as it is ' +
+      'written), then `done` with the stored message (its final text, citations, suggested providers) ' +
+      'and the conversation, or `error` with a message telling the student how to reach a person. A ' +
+      'crisis message gets emergency guidance and is escalated to staff.',
+  })
   @Post(':id/messages')
   @HttpCode(200)
   @Header('Content-Type', 'text/event-stream; charset=utf-8')
@@ -92,7 +96,10 @@ export class ChatController {
     return toSse(this.agent.streamTurn(started));
   }
 
-  /** Your answer to the assistant's offer to share a request with a provider. */
+  @ApiOperation({
+    summary: "Answer the assistant's offer to share a request",
+    description: 'Accept with one of the suggested providers (`providerId`), or decline.',
+  })
   @Post(':id/consent')
   @HttpCode(200)
   @ApiConflictResponse({ description: 'Not waiting for consent, or not one of the suggested services' })
