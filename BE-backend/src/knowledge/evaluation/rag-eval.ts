@@ -126,7 +126,7 @@ export async function runRagEval(
   for (const doc of set.documents) {
     const blocks = await documentBlocks(doc, options.baseDir ?? '.');
     const pieces = chunkBlocks(blocks);
-    const vectors = await llm.embedDocuments(
+    const { vectors } = await llm.embedDocuments(
       pieces.map((piece) => [doc.title, piece.heading, piece.text].filter(Boolean).join('\n')),
     );
     pieces.forEach((piece, i) =>

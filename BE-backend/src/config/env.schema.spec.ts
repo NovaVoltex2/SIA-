@@ -191,7 +191,7 @@ describe('envSchema', () => {
   });
 
   it('rejects an unknown LLM_PROVIDER and out-of-range AI numbers', () => {
-    expect(envSchema.safeParse({ ...base, LLM_PROVIDER: 'openai' }).success).toBe(false);
+    expect(envSchema.safeParse({ ...base, LLM_PROVIDER: 'nobody' }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, EMBEDDING_DIMENSIONS: '4' }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, RAG_MIN_SCORE: '1.5' }).success).toBe(false);
     expect(envSchema.parse({ ...base, LLM_PROVIDER: 'gemini', EMBEDDING_DIMENSIONS: '1536' })).toMatchObject({

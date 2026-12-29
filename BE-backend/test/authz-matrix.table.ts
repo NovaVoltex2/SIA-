@@ -307,6 +307,17 @@ export const MATRIX: Record<string, MatrixRow> = {
   'GET /api/v1/admin/ai-model': { expect: only('super_admin') },
   'PUT /api/v1/admin/ai-model': { expect: only('super_admin') },
   'DELETE /api/v1/admin/ai-model': { expect: only('super_admin') },
+  'GET /api/v1/admin/ai': { expect: only('super_admin') },
+  'GET /api/v1/admin/ai/usage': { expect: only('super_admin') },
+  'PUT /api/v1/admin/ai/providers/:name': { expect: only('super_admin'), params: () => ({ name: 'nobody' }) },
+  'DELETE /api/v1/admin/ai/providers/:name': { expect: only('super_admin'), params: () => ({ name: 'Not-Valid' }) },
+  'POST /api/v1/admin/ai/providers/:name/test': { expect: only('super_admin'), params: () => ({ name: 'fake' }) },
+  'PUT /api/v1/admin/ai/routes/:capability': { expect: only('super_admin'), params: () => ({ capability: 'chat' }) },
+  'DELETE /api/v1/admin/ai/routes/:capability': { expect: only('super_admin'), params: () => ({ capability: 'speech_to_text' }) },
+  'GET /api/v1/admin/ai/embeddings': { expect: only('super_admin') },
+  'POST /api/v1/admin/ai/embeddings/reindex': { expect: only('super_admin') },
+  'POST /api/v1/admin/ai/embeddings/activate': { expect: only('super_admin') },
+  'POST /api/v1/admin/ai/embeddings/discard': { expect: only('super_admin') },
 
   // Notifications: any signed-in account, own rows only
   'GET /api/v1/notifications': { expect: SIGNED_IN },

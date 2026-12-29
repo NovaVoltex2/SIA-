@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { AiService } from '../ai/ai.service.js';
 import { GUARDRAILS } from '../llm/guardrails.js';
 import type { LlmSettings } from '../llm/llm.config.js';
 import { LlmService, type LlmCallOptions } from '../llm/llm.service.js';
@@ -7,7 +8,7 @@ import type { ChatRequest, ChatTurn } from '../llm/llm.types.js';
 import { rewriteOutputSchema } from '../llm/tasks.js';
 import { KnowledgeChunksRepository, type ChunkHit } from './knowledge-chunks.repository.js';
 import type { KnowledgeSearchInput } from './knowledge.schemas.js';
-import type { KnowledgeLanguage } from './knowledge.types.js';
+import { chunkEmbeddingText, type KnowledgeLanguage } from './knowledge.types.js';
 import { chunkHitView } from './knowledge.views.js';
 
 /** Bump when the answer or rewrite prompt changes; stored with every answer. */
@@ -53,11 +54,14 @@ export const NO_ANSWER = {
 } as const;
 
 const DEFAULT_K = 5;
+/** With a reranker, this many times more candidates are fetched for it to choose from. */
+const RERANK_POOL = 4;
 
 /**
  * Retrieval over published knowledge chunks (Atlas `$vectorSearch`) and answers grounded in
- * them. Hits under the threshold (RAG_MIN_SCORE, or the provider's default) don't count: with none left, the answer is NO_ANSWER and no
- * model is asked.
+ * them. Hits under the threshold (the embedding model's, or RAG_MIN_SCORE) don't count:
+ * with none left, the answer is NO_ANSWER and no model is asked. If a rerank model is configured
+ * (`/admin/ai/routes/rerank`), it picks the best among the hits over the threshold.
  */
 @Injectable()
 export class RetrievalService {
@@ -68,6 +72,7 @@ export class RetrievalService {
     private readonly chunks: KnowledgeChunksRepository,
     private readonly llm: LlmService,
     @Inject(LLM_SETTINGS) settings: Pick<LlmSettings, 'ragMinScore'>,
+    @Optional() private readonly ai?: AiService,
   ) {
     this.minScore = settings.ragMinScore;
   }
@@ -76,15 +81,25 @@ export class RetrievalService {
     return this.minScore;
   }
 
-  /** Published chunks relevant to `query` (score ≥ RAG_MIN_SCORE), best first. */
+  /** Published chunks relevant to `query` (score over the threshold), best first. */
   async search(query: string, options: RetrievalOptions & Pick<LlmCallOptions, 'knownNames'> = {}): Promise<ChunkHit[]> {
-    const hits = await this.rawSearch(query, options, true, options.knownNames);
-    return hits.filter((hit) => hit.score >= this.minScore);
+    const k = options.k ?? DEFAULT_K;
+    const rerank = !!(await this.ai?.available('rerank'));
+    const { hits, threshold } = await this.rawSearch(query, { ...options, k: rerank ? k * RERANK_POOL : k }, true, options.knownNames);
+    const relevant = hits.filter((hit) => hit.score >= threshold);
+    if (!rerank || relevant.length < 2) return relevant.slice(0, k);
+    try {
+      const ranked = await this.ai!.rerank(query, relevant.map((hit) => chunkEmbeddingText(hit)), k, options.knownNames);
+      return ranked.map(({ index }) => relevant[index]);
+    } catch (error) {
+      this.logger.warn(`Reranking failed, keeping the vector search order: ${(error as Error).message}`);
+      return relevant.slice(0, k);
+    }
   }
 
   /** Admin preview: every hit with its score, and whether it passes the threshold. */
   async preview(input: KnowledgeSearchInput) {
-    const hits = await this.rawSearch(
+    const { hits, threshold, space } = await this.rawSearch(
       input.query,
       {
         k: input.k,
@@ -94,9 +109,9 @@ export class RetrievalService {
       !input.includeUnpublished,
     );
     return {
-      threshold: this.minScore,
-      embeddingModel: this.llm.embeddingModel.model,
-      hits: hits.map((hit) => ({ ...chunkHitView(hit), relevant: hit.score >= this.minScore })),
+      threshold,
+      embeddingModel: space.model,
+      hits: hits.map((hit) => ({ ...chunkHitView(hit), relevant: hit.score >= threshold })),
     };
   }
 
@@ -181,15 +196,17 @@ If the sources do not answer the question, reply exactly: I don't know.`,
     options: RetrievalOptions,
     publishedOnly: boolean,
     knownNames?: readonly string[],
-  ): Promise<ChunkHit[]> {
-    const vector = await this.llm.embedQuery(query, knownNames ? { knownNames } : {});
-    return this.chunks.search({
+  ) {
+    const { vector, space, minScore } = await this.llm.embedQuery(query, knownNames ? { knownNames } : {});
+    const hits = await this.chunks.search({
       vector,
+      space,
       k: options.k ?? DEFAULT_K,
       publishedOnly,
       ...(options.institution && { institution: options.institution }),
       ...(options.language && { language: options.language }),
     });
+    return { hits, space, threshold: minScore ?? this.minScore };
   }
 }
 

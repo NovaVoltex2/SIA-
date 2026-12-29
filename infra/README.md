@@ -21,7 +21,7 @@ What `modules/sia` creates:
 | App Runner `sia-<env>-api` | `node dist/main.js`, public, health check `/ready` |
 | App Runner `sia-<env>-worker` | `node dist/worker.js`, private, 1 instance, health check `/health`, `QUEUE_CONSUMERS_ENABLED=true` |
 | IAM | ECR access role; instance role limited to its bucket, queues, secrets and KMS key |
-| Secrets Manager `sia/<env>/*` | Created **empty**: `MONGODB_URI`, `AUTH_ACCESS_TOKEN_KEY`, `DATA_ENCRYPTION_KEY`, `SMTP_URL`, `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET` |
+| Secrets Manager `sia/<env>/*` | Created **empty**: `MONGODB_URI`, `AUTH_ACCESS_TOKEN_KEY`, `DATA_ENCRYPTION_KEY`, `SMTP_URL`, `GEMINI_API_KEY`, `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET` |
 | SES domain identity | Optional (`mail_domain`); outputs DKIM tokens for DNS |
 | CloudWatch + SNS | DLQ not empty, queue backlog older than 15 min, API 5xx; optional email subscription |
 | VPC + NAT + VPC connector | Optional (`static_egress`): fixed egress IP for MongoDB Atlas's access list |

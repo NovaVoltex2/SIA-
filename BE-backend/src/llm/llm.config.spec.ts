@@ -1,7 +1,9 @@
-import { resolveLlmSettings } from './llm.config.js';
+import { LLM_ENV_KEYS, resolveLlmSettings } from './llm.config.js';
 
-const env = {
-  NODE_ENV: 'development' as const,
+type LlmEnv = Parameters<typeof resolveLlmSettings>[0];
+const env: LlmEnv = {
+  ...(Object.fromEntries(Object.keys(LLM_ENV_KEYS).map((key) => [key, undefined])) as unknown as LlmEnv),
+  NODE_ENV: 'development',
   LLM_PROVIDER: undefined,
   EMBEDDING_PROVIDER: undefined,
   GEMINI_API_KEY: undefined,
@@ -31,7 +33,6 @@ describe('resolveLlmSettings', () => {
     const settings = resolveLlmSettings({ ...env, LLM_PROVIDER: 'gemini', GEMINI_API_KEY: 'k' });
     expect(settings).toMatchObject({
       provider: 'gemini',
-      apiKey: 'k',
       chatModel: 'gemini-2.5-flash',
       embeddingModel: 'gemini-embedding-001',
     });
@@ -49,7 +50,11 @@ describe('resolveLlmSettings', () => {
       chatModel: 'local-chat',
       embeddingProvider: 'ollama',
       embeddingModel: 'local-embedding',
-      ollama: { baseUrl: 'http://127.0.0.1:11434', contextTokens: 8192, timeoutMs: 120_000 },
+    });
+    expect(resolveLlmSettings(env).providers.find(({ name }) => name === 'ollama')).toMatchObject({
+      baseUrl: 'http://127.0.0.1:11434',
+      timeoutMs: 120_000,
+      options: { contextTokens: 8192 },
     });
   });
 
@@ -59,10 +64,35 @@ describe('resolveLlmSettings', () => {
     expect(() => resolveLlmSettings({ ...env, LLM_PROVIDER: 'ollama', EMBEDDING_PROVIDER: 'gemini' })).toThrow(/GEMINI_API_KEY/);
   });
 
-  it('allows switching only to providers that can work here, and only Gemini in production', () => {
-    expect(resolveLlmSettings(env).allowedProviders).toEqual(['ollama', 'fake']);
-    expect(resolveLlmSettings({ ...env, GEMINI_API_KEY: 'k' }).allowedProviders).toEqual(['gemini', 'ollama', 'fake']);
-    expect(resolveLlmSettings({ ...env, NODE_ENV: 'production', GEMINI_API_KEY: 'k' }).allowedProviders).toEqual(['gemini']);
+  it('allows any provider outside production, and only Gemini in production unless told otherwise', () => {
+    expect(resolveLlmSettings(env).allowedProviders).toBeNull();
+    const production = { ...env, NODE_ENV: 'production' as const, GEMINI_API_KEY: 'k', ANTHROPIC_API_KEY: 'a' };
+    expect(resolveLlmSettings(production).allowedProviders).toEqual(['gemini']);
+    expect(() => resolveLlmSettings({ ...production, LLM_PROVIDER: 'anthropic' })).toThrow(/AI_ALLOWED_PROVIDERS/);
+    const allowed = { ...production, AI_ALLOWED_PROVIDERS: ['gemini', 'anthropic'] };
+    expect(resolveLlmSettings({ ...allowed, LLM_PROVIDER: 'anthropic', EMBEDDING_PROVIDER: 'gemini' }).provider).toBe('anthropic');
+    expect(() => resolveLlmSettings({ ...production, AI_ALLOWED_PROVIDERS: ['gemini', 'fake'] })).toThrow(/fake/);
+  });
+
+  it('takes any preset with its key and a model name, for chat and embeddings separately', () => {
+    expect(() => resolveLlmSettings({ ...env, LLM_PROVIDER: 'groq', EMBEDDING_PROVIDER: 'fake' })).toThrow(/GROQ_API_KEY/);
+    expect(() => resolveLlmSettings({ ...env, LLM_PROVIDER: 'groq', EMBEDDING_PROVIDER: 'fake', GROQ_API_KEY: 'k' })).toThrow(/LLM_MODEL/);
+    const settings = resolveLlmSettings({
+      ...env,
+      LLM_PROVIDER: 'groq',
+      LLM_MODEL: 'some-model',
+      GROQ_API_KEY: 'k',
+      EMBEDDING_PROVIDER: 'openai',
+      EMBEDDING_MODEL: 'text-embedding-3-small',
+      OPENAI_API_KEY: 'o',
+    });
+    expect(settings.defaults).toEqual({
+      chat: { provider: 'groq', model: 'some-model' },
+      embedding: { provider: 'openai', model: 'text-embedding-3-small', parameters: { dimensions: 768 } },
+    });
+    expect(() =>
+      resolveLlmSettings({ ...env, EMBEDDING_PROVIDER: 'custom', EMBEDDING_MODEL: 'm' }),
+    ).toThrow(/CUSTOM_AI_BASE_URL/);
   });
 
   it('refuses local models in production, for chat and for embeddings', () => {

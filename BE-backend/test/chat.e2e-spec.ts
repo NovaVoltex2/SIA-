@@ -108,7 +108,7 @@ describe('Assistant chat (e2e)', () => {
     student = await t.signedIn(['student'], { student: { institution } });
     other = await t.signedIn(['student'], { student: { institution } });
 
-    expect(await eventually(() => t.app.get(KnowledgeChunksRepository).vectorIndexQueryable(), 60_000)).toBe(true);
+    expect(await eventually(() => t.app.get(KnowledgeChunksRepository).vectorIndexQueryable(256), 60_000)).toBe(true);
     documentId = (
       await uploadKnowledge(
         t,
