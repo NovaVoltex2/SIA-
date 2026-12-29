@@ -80,7 +80,8 @@ describe('AI model switch (e2e)', () => {
   });
 
   it('refuses unknown and unavailable providers, and records switches in the audit trail', async () => {
-    await t.http.put(URL_PATH).set(superAdmin.auth).send({ provider: 'openai' }).expect(400);
+    await t.http.put(URL_PATH).set(superAdmin.auth).send({ provider: 'nobody' }).expect(400);
+    await t.http.put(URL_PATH).set(superAdmin.auth).send({ provider: 'openai' }).expect(409);
     await t.http.put(URL_PATH).set(superAdmin.auth).send({ provider: 'gemini' }).expect(409);
     await t.app.get(AuditService).flush();
     const { body } = await t.http.get('/api/v1/admin/audit-logs?action=ai_model.changed').set(superAdmin.auth).expect(200);

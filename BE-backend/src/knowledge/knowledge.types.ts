@@ -41,8 +41,13 @@ export const CHUNK_OVERLAP_TOKENS = 100;
 /** Chunks embedded per model call. */
 export const EMBED_BATCH_SIZE = 32;
 
-/** The Atlas Vector Search index on `knowledge_chunks.embedding`. */
-export const VECTOR_INDEX_NAME = 'knowledge_chunks_embedding';
+/** The Atlas Vector Search index on `knowledge_chunks.embedding` for one vector size. */
+export const vectorIndexName = (dimensions: number) => `knowledge_chunks_embedding_${dimensions}`;
+
+/** What is embedded for a chunk: its title and heading carry much of its meaning. */
+export function chunkEmbeddingText(chunk: { title: string; heading?: string; text: string }): string {
+  return [chunk.title, chunk.heading, chunk.text].filter(Boolean).join('\n');
+}
 
 export interface KnowledgeDocument {
   id: string;
@@ -67,7 +72,7 @@ export interface KnowledgeDocument {
   /** The version the stored chunks come from. */
   ingestedVersion?: number;
   chunkCount: number;
-  /** The embedding model that produced the chunks (re-ingest after changing models). */
+  /** The embedding model that produced the chunks (see /admin/ai/embeddings to change it). */
   embeddingModel?: string;
   /** Why ingestion failed; fixed wording, no document content. */
   error?: string;

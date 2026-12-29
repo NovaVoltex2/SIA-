@@ -323,7 +323,7 @@ export class AgentService {
       // What answered: the model may have been switched since the app started. `calls` has each one.
       provider: scope.records.at(-1)?.provider ?? this.settings.provider,
       chatModel: scope.records.at(-1)?.model ?? this.settings.chatModel,
-      ...(scope.embeddingUsed && { embeddingModel: this.settings.embeddingModel }),
+      ...(scope.embeddingUsed && { embeddingModel: this.llm.embeddingModel.model }),
       calls: scope.records,
     };
     const stored = result.reply ? await this.storeReply(conversation, result.reply, generation) : null;

@@ -166,6 +166,11 @@ export class KnowledgeDocumentsRepository implements OnModuleInit {
     );
   }
 
+  /** After switching to another embedding model, which has every chunk. */
+  async setEmbeddingModel(embeddingModel: string): Promise<void> {
+    await this.documents.updateMany({ embeddingModel: { $exists: true } }, { $set: { embeddingModel } }, { timestamps: false });
+  }
+
   /** Stalled documents with sweeps left, oldest first. */
   async findStalled(before: Date, limit = 50): Promise<string[]> {
     const rows = await this.documents

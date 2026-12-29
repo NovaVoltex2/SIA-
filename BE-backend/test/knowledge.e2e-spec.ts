@@ -1,4 +1,6 @@
+import { getConnectionToken } from '@nestjs/mongoose';
 import { Storage } from '@nestjs/storage';
+import type { Connection } from 'mongoose';
 import { AuditService } from '../src/audit/audit.service.js';
 import { AuditLogsRepository } from '../src/audit/audit-logs.repository.js';
 import { DOCUMENTS_DISK } from '../src/files/documents.disk.js';
@@ -38,7 +40,7 @@ describe('Knowledge base (e2e)', () => {
     t = await createTestApp({ override: queues.override });
     admin = await t.signedIn(['admin']);
     // The index is created at startup and builds in the background.
-    expect(await eventually(() => t.app.get(KnowledgeChunksRepository).vectorIndexQueryable(), 60_000)).toBe(true);
+    expect(await eventually(() => t.app.get(KnowledgeChunksRepository).vectorIndexQueryable(256), 60_000)).toBe(true);
   }, 90_000);
 
   afterAll(async () => {
@@ -116,15 +118,15 @@ describe('Knowledge base (e2e)', () => {
 
     await t.http.post(`/api/v1/admin/knowledge/${id}/reingest`).set(admin.auth).expect(200);
     expect((await ready(id)).status).toBe('ready');
-    const chunks = t.app.get(KnowledgeChunksRepository);
-    expect(await chunks.countForDocument(id)).toBe(ingested.chunkCount);
+    const chunks = t.app.get<Connection>(getConnectionToken()).collection('knowledge_chunks');
+    expect(await chunks.countDocuments({ documentId: id })).toBe(ingested.chunkCount);
 
     const disk = t.app.get(Storage).disk(DOCUMENTS_DISK);
     const { objectKey } = (await t.app.get(KnowledgeDocumentsRepository).findById(id))!;
     expect(await disk.exists(objectKey)).toBe(true);
     await t.http.delete(`/api/v1/admin/knowledge/${id}`).set(admin.auth).expect(204);
     await doc(id).expect(404);
-    expect(await chunks.countForDocument(id)).toBe(0);
+    expect(await chunks.countDocuments({ documentId: id })).toBe(0);
     expect(await disk.exists(objectKey)).toBe(false);
   });
 

@@ -1,6 +1,10 @@
+import type { AiService } from '../ai/ai.service.js';
+import { embeddingSpace } from '../ai/ai.types.js';
 import type { LlmService } from '../llm/llm.service.js';
 import type { ChunkHit, KnowledgeChunksRepository } from './knowledge-chunks.repository.js';
 import { NO_ANSWER, RetrievalService } from './retrieval.service.js';
+
+const SPACE = embeddingSpace({ provider: 'p', modelName: 'm', dimensions: 2, version: '1' });
 
 const hit = (over: Partial<ChunkHit>): ChunkHit => ({
   id: 'c',
@@ -16,13 +20,13 @@ const hit = (over: Partial<ChunkHit>): ChunkHit => ({
   ...over,
 });
 
-function service(hits: ChunkHit[], reply = 'Answer [1]', structured = vi.fn()) {
+function service(hits: ChunkHit[], reply = 'Answer [1]', structured = vi.fn(), ai?: Partial<AiService>, minScore?: number) {
   const search = vi.fn().mockResolvedValue(hits);
   const complete = vi.fn().mockResolvedValue(reply);
   const chunks = { search } as unknown as KnowledgeChunksRepository;
-  const embedQuery = vi.fn().mockResolvedValue([1, 0]);
-  const llm = { embedQuery, structured, complete, embeddingModel: { model: 'm' } } as unknown as LlmService;
-  return { retrieval: new RetrievalService(chunks, llm, { ragMinScore: 0.7 }), search, complete, structured, embedQuery };
+  const embedQuery = vi.fn().mockResolvedValue({ vector: [1, 0], space: SPACE, ...(minScore !== undefined && { minScore }) });
+  const llm = { embedQuery, structured, complete } as unknown as LlmService;
+  return { retrieval: new RetrievalService(chunks, llm, { ragMinScore: 0.7 }, ai as AiService), search, complete, structured, embedQuery };
 }
 
 describe('RetrievalService', () => {
@@ -30,7 +34,23 @@ describe('RetrievalService', () => {
     const { retrieval, search } = service([hit({ score: 0.9 }), hit({ id: 'x', score: 0.69 })]);
     const hits = await retrieval.search('q', { institution: 'ub', k: 3 });
     expect(hits).toHaveLength(1);
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ publishedOnly: true, institution: 'ub', k: 3 }));
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ publishedOnly: true, institution: 'ub', k: 3, space: SPACE }));
+  });
+
+  it("uses the embedding model's own threshold before the deployment's", async () => {
+    const { retrieval } = service([hit({ score: 0.5 })], undefined, undefined, undefined, 0.4);
+    expect(await retrieval.search('q')).toHaveLength(1);
+  });
+
+  it('lets a reranker choose among the relevant hits, and keeps the search order when it fails', async () => {
+    const hits = [hit({ id: 'a' }), hit({ id: 'b' }), hit({ id: 'low', score: 0.1 })];
+    const rerank = vi.fn().mockResolvedValue([{ index: 1, score: 0.99 }]);
+    const { retrieval, search } = service(hits, undefined, undefined, { available: async () => true, rerank });
+    expect((await retrieval.search('q', { k: 1 })).map(({ id }) => id)).toEqual(['b']);
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ k: 4 }));
+    expect(rerank.mock.calls[0][1]).toHaveLength(2);
+    rerank.mockRejectedValue(new Error('down'));
+    expect((await retrieval.search('q', { k: 1 })).map(({ id }) => id)).toEqual(['a']);
   });
 
   it('says it does not know, without calling the model, when nothing is relevant', async () => {

@@ -134,7 +134,7 @@ Nest first-party packages were checked against docs.nestjs.com (Dec 2026). Items
 | HTTP | Node/Express | NestJS 12 + `@nestjs/platform-express` (already in place) |
 | DB | MongoDB Atlas | `@nestjs/mongoose` + `mongoose` (`MongooseModule.forRootAsync`, `@Schema/@Prop`) |
 | Vector search | RAG + vector search | **Atlas Vector Search** (`$vectorSearch` aggregation stage) on a `knowledge_chunks` collection. `@nestjs/ai` stops at producing vectors, so storage and search are ours, and Atlas keeps everything in one database |
-| LLM | Gemini API | `@langchain/google-genai` (chat + embeddings) inside LangGraph. Alternative: `@nestjs/ai` + `@ai-sdk/google` (see decision D1) |
+| LLM | Gemini API by default, any provider by configuration ([AI_PROVIDERS.md](AI_PROVIDERS.md)) | `@langchain/google-genai` (chat + embeddings) inside LangGraph. Alternative: `@nestjs/ai` + `@ai-sdk/google` (see decision D1) |
 | Agent orchestration | LangGraph | `@langchain/langgraph` (JS). `interrupt()` provides the human-approval checkpoints; `@langchain/langgraph-checkpoint-mongodb` persists graph state in Atlas |
 | Config | Secrets Manager / env | `@nestjs/config` + `zod` env validation. App Runner injects Secrets Manager values as env vars |
 | Validation | input validation | `zod` + `StandardSchemaValidationPipe` (`@Body({ schema })`) |
@@ -303,6 +303,7 @@ pnpm add @nestjs/storage   # @nestjs/authentication and @nestjs/authorization: i
 ### Phase 3: AI integration (≈ 2–3 weeks)
 1. Gemini client (chat + embeddings); model names in config.
    - **Status: done, untested against Gemini** (`src/llm`). `LlmService` is the only way to the models: `LLM_PROVIDER=gemini|fake` (fake, deterministic and offline, by default outside production; production refuses to start without `gemini` and `GEMINI_API_KEY`). Every call: PII redaction of the student's text, input trimmed to `LLM_MAX_INPUT_TOKENS`, output capped, `LLM_TIMEOUT_MS`, a per-turn `LLM_TURN_TOKEN_BUDGET`, and a record (task, provider, model, tokens, latency) stored with the assistant message with its prompt version. No API key exists yet: the Gemini adapter (`@langchain/google-genai`) has never made a real call.
+   - **Provider-agnostic layer: done, hosted providers tested against stub servers only** (`src/ai`, [AI_PROVIDERS.md](AI_PROVIDERS.md)). Provider and model per capability, from the environment or `/admin/ai`, with compatibility checks, fallbacks, usage and cost, and a safe way to change the embedding model.
 2. Knowledge ingestion: upload → SQS → extract text (PDF/DOCX) → chunk (~800 tokens, overlap) → embed → `knowledge_chunks`; Atlas Vector Search index; publish/unpublish.
    - **Status: done** (`src/knowledge`). `/api/v1/admin/knowledge` (admins): presigned upload to the documents bucket (PDF, DOCX, Markdown, text; 20 MiB), confirm (content sniffed), new versions, publish/unpublish, re-ingest, delete (file + chunks), search preview and answer preview. Ingestion is a `knowledge.ingest` job on the `jobs` queue (worker): extract (pdf-parse, mammoth; no OCR), chunk (800 tokens, 100 overlap, headings start sections), embed, write a new run of chunks, then drop the old run. The `knowledge_chunks_embedding` vector index (with `published`, `institution`, `language` filters) is created or updated at startup; on Atlas in the cloud, check it exists after the first deploy.
 3. Retrieval service + grounded answer with citations; evaluation set of ~50 Q&A pairs to measure answer relevance (proposal §10.3 evaluation).
@@ -408,7 +409,7 @@ Local `docker-compose.yml` services:
 
 ### 9.2 Accounts and external services (do these early: some need approval time)
 
-1. **MongoDB Atlas**: create an organisation and project, an M0 (free) cluster for development or M10+ for production backups, a database user with least privilege, IP access list (App Runner egress: use a VPC connector + NAT with a fixed IP, or PrivateLink on M10+), then create a **Vector Search index** on `knowledge_chunks.embedding` (`numDimensions` = the Gemini embedding size, `similarity: cosine`, filters `published`, `institution`).
+1. **MongoDB Atlas**: create an organisation and project, an M0 (free) cluster for development or M10+ for production backups, a database user with least privilege, IP access list (App Runner egress: use a VPC connector + NAT with a fixed IP, or PrivateLink on M10+), The **Vector Search indexes** on `knowledge_chunks.embedding` are created by the app, one per vector size.
 2. **Google AI Studio / Gemini API**: create an API key (`GEMINI_API_KEY`). For production, consider Vertex AI on a GCP project with billing, for data-handling terms. Check free-tier rate limits.
 3. **WhatsApp via WuzAPI** (no Meta account or approvals needed):
    - Get a dedicated SIM and install WhatsApp (or WhatsApp Business app) on a phone; set the profile name and photo to "SIA".
@@ -446,6 +447,7 @@ AUTH_ACCESS_TOKEN_KEY=      # >= 32 random bytes (openssl rand -base64 48)
 DATA_ENCRYPTION_KEY=        # 32 random bytes, base64 (openssl rand -base64 32); back it up
 
 # AI
+LLM_PROVIDER=               # and the other AI variables: docs/AI_PROVIDERS.md
 GEMINI_API_KEY=
 GEMINI_CHAT_MODEL=
 GEMINI_EMBEDDING_MODEL=

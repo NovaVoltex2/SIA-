@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PRESET_NAMES } from '../ai/provider-presets.js';
 
 /** Comma-separated list → trimmed, non-empty strings. */
 const csv = z
@@ -160,17 +161,39 @@ export const envSchema = z.object({
 
   // ── AI (SIA Intelligence): Gemini in production, a local model or a deterministic fake elsewhere ──
   /**
-   * `gemini`, `ollama` (a model on your own machine) or `fake`. Unset: `fake` outside production.
-   * Production refuses to start unless it is `gemini` with a GEMINI_API_KEY (checked by
-   * src/llm/llm.config.ts at boot). It is the default chat model: a super admin can switch it
-   * while the app runs (`PUT /admin/ai-model`).
+   * The default chat provider: a preset of src/ai/provider-presets.ts (`gemini`, `ollama`,
+   * `openai`, `anthropic`...). Unset: `fake` outside production, `gemini` in production. A super
+   * admin can switch it while the app runs (`/admin/ai/routes/chat`).
    */
-  LLM_PROVIDER: blankAsUnset(z.enum(['gemini', 'ollama', 'fake'])),
+  LLM_PROVIDER: blankAsUnset(z.enum(PRESET_NAMES)),
+  /** Its model. Unset: GEMINI_CHAT_MODEL, OLLAMA_CHAT_MODEL, or the preset's first chat model. */
+  LLM_MODEL: blankAsUnset(z.string().min(1)),
   /**
-   * Who makes the embeddings (document search). Unset: the same as LLM_PROVIDER. Only changed
-   * here, never by the API: every document must be ingested again after a change.
+   * Who makes the embeddings (document search) on a new deployment. Unset: the same as
+   * LLM_PROVIDER. Stored vectors only match their own model: to change it with documents already
+   * ingested, re-index through `/admin/ai/embeddings` instead.
    */
-  EMBEDDING_PROVIDER: blankAsUnset(z.enum(['gemini', 'ollama', 'fake'])),
+  EMBEDDING_PROVIDER: blankAsUnset(z.enum(PRESET_NAMES)),
+  EMBEDDING_MODEL: blankAsUnset(z.string().min(1)),
+  /**
+   * Comma-separated providers this deployment may send data to, whatever an admin configures.
+   * Unset: any outside production, only `gemini` in production. `fake` is never allowed there.
+   */
+  AI_ALLOWED_PROVIDERS: blankAsUnset(
+    z.string().transform((list) => list.split(',').map((name) => name.trim()).filter(Boolean)),
+  ),
+  /** Provider keys (secrets). Each is only ever sent to its own provider's address. */
+  OPENAI_API_KEY: blankAsUnset(z.string().min(1)),
+  ANTHROPIC_API_KEY: blankAsUnset(z.string().min(1)),
+  GROQ_API_KEY: blankAsUnset(z.string().min(1)),
+  MISTRAL_API_KEY: blankAsUnset(z.string().min(1)),
+  DEEPSEEK_API_KEY: blankAsUnset(z.string().min(1)),
+  OPENROUTER_API_KEY: blankAsUnset(z.string().min(1)),
+  COHERE_API_KEY: blankAsUnset(z.string().min(1)),
+  TAVILY_API_KEY: blankAsUnset(z.string().min(1)),
+  /** Any other server with the OpenAI API (provider name `custom`), up to and including `/v1`. */
+  CUSTOM_AI_BASE_URL: blankAsUnset(z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, ''))),
+  CUSTOM_AI_API_KEY: blankAsUnset(z.string().min(1)),
   /** Google AI Studio / Gemini API key (secret: Secrets Manager in production). */
   GEMINI_API_KEY: blankAsUnset(z.string().min(1)),
   GEMINI_CHAT_MODEL: z.string().min(1).default('gemini-2.5-flash'),
@@ -204,8 +227,8 @@ export const envSchema = z.object({
   LLM_TURN_TOKEN_BUDGET: z.coerce.number().int().min(512).max(1_000_000).default(20_000),
   /**
    * Minimum Atlas vectorSearchScore (cosine mapped to 0..1) for a chunk to count as relevant.
-   * Below it the assistant says it doesn't know. Unset: 0.7 for Gemini and Ollama, 0.6 for the fake
-   * embeddings (llm.config.ts). Tune with `pnpm run eval:rag` on the real evaluation set.
+   * Below it the assistant says it doesn't know. Unset: 0.7, or 0.6 for the fake
+   * embeddings (llm.config.ts); a re-index can set its own. Tune with `pnpm run eval:rag` on the real evaluation set.
    */
   RAG_MIN_SCORE: blankAsUnset(z.coerce.number().min(0).max(1)),
   /**
