@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ProviderChatRequest } from './llm.types.js';
-import { OllamaChatModel, OllamaEmbeddingModel, ollamaProblem, type OllamaOptions } from './ollama.models.js';
+import { OllamaChatModel, OllamaEmbeddingModel, type OllamaOptions } from './ollama.models.js';
 import { safetyOutputSchema } from './tasks.js';
 
 let server: Server;
@@ -145,15 +145,5 @@ describe('OllamaEmbeddingModel', () => {
     calls = [];
     expect(await model.embedDocuments([], signal)).toEqual([]);
     expect(calls).toEqual([]);
-  });
-});
-
-describe('ollamaProblem', () => {
-  it('says whether the server runs and has the model', async () => {
-    answer = { chunks: ['{"models":[{"name":"m:latest"},{"name":"q:2b"}]}'] };
-    expect(await ollamaProblem(options, 'm')).toBeNull();
-    expect(await ollamaProblem(options, 'q:2b')).toBeNull();
-    expect(await ollamaProblem(options, 'q:4b')).toMatch(/ollama pull q:4b/);
-    expect(await ollamaProblem({ baseUrl: 'http://127.0.0.1:1' }, 'm')).toMatch(/not reachable/);
   });
 });

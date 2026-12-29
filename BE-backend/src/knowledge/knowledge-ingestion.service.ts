@@ -5,9 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { DOCUMENTS_DISK } from '../files/documents.disk.js';
 import { LlmService } from '../llm/llm.service.js';
 import { chunkBlocks, type TextChunk } from './chunking.js';
+import { EmbeddingSpacesService } from './embedding-spaces.service.js';
 import { KnowledgeChunksRepository, type NewChunk } from './knowledge-chunks.repository.js';
 import { KnowledgeDocumentsRepository } from './knowledge-documents.repository.js';
 import {
+  chunkEmbeddingText,
   EMBED_BATCH_SIZE,
   KnowledgeEvents,
   type KnowledgeDocument,
@@ -34,6 +36,7 @@ export class KnowledgeIngestionService {
     private readonly llm: LlmService,
     @InjectDisk(DOCUMENTS_DISK) private readonly disk: StorageDisk,
     private readonly events: EventEmitter2,
+    private readonly spaces: EmbeddingSpacesService,
   ) {}
 
   async ingest(documentId: string): Promise<IngestionOutcome> {
@@ -45,7 +48,7 @@ export class KnowledgeIngestionService {
       const data = await this.read(document.objectKey);
       const blocks = await extractText(data, document.contentType);
       const pieces = chunkBlocks(blocks);
-      const vectors = await this.embed(document, pieces);
+      const { vectors, space } = await this.embed(document, pieces);
       await this.chunks.insertMany(
         pieces.map((piece, i): NewChunk => ({
           documentId: document.id,
@@ -55,6 +58,7 @@ export class KnowledgeIngestionService {
           text: piece.text,
           tokenCount: piece.tokenCount,
           embedding: vectors[i],
+          embeddingSpace: space.id,
           title: document.title,
           institution: document.institution,
           language: document.language,
@@ -68,7 +72,7 @@ export class KnowledgeIngestionService {
         status: 'ready',
         version: document.version,
         chunkCount: pieces.length,
-        embeddingModel: this.llm.embeddingModel.model,
+        embeddingModel: space.model,
       });
       if (!finished) {
         // Superseded meanwhile (deleted, or reclaimed after looking stale): drop this run's chunks.
@@ -78,6 +82,9 @@ export class KnowledgeIngestionService {
       await this.chunks.deleteOtherRuns(document.id, run);
       // Publishing may have changed while this ran: the document's flag wins.
       await this.chunks.syncDocumentFields(document.id, { published: finished.published });
+      await this.spaces
+        .scheduleOthers(space.id)
+        .catch((error: Error) => this.logger.error(`Scheduling the other embedding models failed: ${error.message}`));
       this.emit(KnowledgeEvents.ingested, { documentId: document.id, version: document.version, chunkCount: pieces.length });
       return 'ingested';
     } catch (error) {
@@ -97,16 +104,15 @@ export class KnowledgeIngestionService {
     return Buffer.concat(parts);
   }
 
-  /** The title and heading go in with the text: they carry much of a chunk's meaning. */
-  private async embed(document: KnowledgeDocument, pieces: TextChunk[]): Promise<number[][]> {
+  /** One model for the whole document, even if it is switched meanwhile. */
+  private async embed(document: KnowledgeDocument, pieces: TextChunk[]) {
+    const model = await this.llm.currentEmbeddings();
     const vectors: number[][] = [];
     for (let start = 0; start < pieces.length; start += EMBED_BATCH_SIZE) {
-      const batch = pieces
-        .slice(start, start + EMBED_BATCH_SIZE)
-        .map((piece) => [document.title, piece.heading, piece.text].filter(Boolean).join('\n'));
-      vectors.push(...(await this.llm.embedDocuments(batch)));
+      const batch = pieces.slice(start, start + EMBED_BATCH_SIZE).map((piece) => chunkEmbeddingText({ ...piece, title: document.title }));
+      vectors.push(...(await this.llm.embedDocuments(batch, model)).vectors);
     }
-    return vectors;
+    return { vectors, space: model.space };
   }
 
   private emit(name: string, payload: KnowledgeEventPayload) {

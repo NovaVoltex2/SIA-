@@ -9,6 +9,7 @@ locals {
     AUTH_ACCESS_TOKEN_KEY = true
     DATA_ENCRYPTION_KEY   = true
     SMTP_URL              = true
+    GEMINI_API_KEY        = true # the default AI provider; see BE-backend/docs/AI_PROVIDERS.md for others
     OBSERVE_APP_KEY       = false
     OBSERVE_APP_SECRET    = false
   }

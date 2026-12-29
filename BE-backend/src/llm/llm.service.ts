@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import { LLM_SETTINGS } from './llm.tokens.js';
 import type { LlmSettings } from './llm.config.js';
+import { ProviderError } from '../ai/provider-error.js';
+import type { EmbeddingSpace } from '../ai/ai.types.js';
 import {
   ChatModel,
   EmbeddingModel,
@@ -10,6 +12,7 @@ import {
   type LlmCallRecord,
   type LlmTask,
   type ProviderChatRequest,
+  type ServedBy,
   type TokenUsage,
 } from './llm.types.js';
 import { redactPii } from './redaction.js';
@@ -25,10 +28,18 @@ export interface LlmCallOptions {
   records?: LlmCallRecord[];
 }
 
+/** A question's vector, with what it may be compared to and from which score on it counts. */
+export interface QueryEmbedding {
+  vector: number[];
+  space: EmbeddingSpace;
+  minScore?: number;
+}
+
 /**
- * The one way to the models. Every chat call: redacts personal data from the student's text,
- * trims the input to LLM_MAX_INPUT_TOKENS, caps the output at LLM_MAX_OUTPUT_TOKENS, aborts
- * after LLM_TIMEOUT_MS (OLLAMA_TIMEOUT_MS for a local model), charges the turn's token budget and records provider, model and usage.
+ * The one way to the chat and embedding models, whoever provides them (src/ai decides). Every
+ * chat call: redacts personal data from the student's text, trims the input to
+ * LLM_MAX_INPUT_TOKENS, caps the output at LLM_MAX_OUTPUT_TOKENS, aborts after the provider's
+ * time limit, charges the turn's token budget and records which model answered, and its usage.
  */
 @Injectable()
 export class LlmService {
@@ -48,7 +59,12 @@ export class LlmService {
     return { provider: this.embeddings.provider, model: this.embeddings.modelName, dimensions: this.embeddings.dimensions };
   }
 
-  /** The longest one chat call can take with the model in use now. */
+  /** The deployment's relevance threshold, for embedding models without their own. */
+  get defaultMinScore() {
+    return this.settings.ragMinScore;
+  }
+
+  /** The longest one chat call can take with the model in use now, its fallbacks included. */
   async chatTimeoutMs(): Promise<number> {
     return (await this.chat.current()).timeoutMs ?? this.settings.timeoutMs;
   }
@@ -56,7 +72,7 @@ export class LlmService {
   async complete(request: ChatRequest, options: LlmCallOptions = {}): Promise<string> {
     return this.call(request, options, async (prepared, chat) => {
       const result = await chat.generate(prepared);
-      return { value: result.text, usage: result.usage };
+      return { ...result, value: result.text };
     });
   }
 
@@ -65,57 +81,67 @@ export class LlmService {
     schema: z.ZodType<T>,
     options: LlmCallOptions = {},
   ): Promise<T> {
-    return this.call(request, options, async (prepared, chat) => {
-      const result = await chat.generateStructured(prepared, schema);
-      return { value: result.value, usage: result.usage };
-    });
+    return this.call(request, options, (prepared, chat) => chat.generateStructured(prepared, schema));
   }
 
   /** Text chunks as the model writes them, under the same limits as `complete`. */
   async *stream(request: ChatRequest, options: LlmCallOptions = {}): AsyncGenerator<string> {
     const chat = await this.chat.current();
-    const { prepared, settle, started, controller, timer } = this.prepare(chat, request, options);
+    const { prepared, settle, started, controller, timer, timeoutMs } = this.prepare(chat, request, options);
     let usage: TokenUsage = { inputTokens: estimateTokens(JSON.stringify(prepared)), outputTokens: 0 };
+    let servedBy: ServedBy | undefined;
     try {
       for await (const chunk of chat.stream(prepared)) {
         if (typeof chunk === 'string') yield chunk;
-        else usage = chunk.usage;
+        else ({ usage, servedBy } = chunk);
       }
     } catch (error) {
-      throw this.translate(error, request.task, controller);
+      throw this.translate(error, request.task, controller, timeoutMs);
     } finally {
       clearTimeout(timer);
-      settle(usage, started, options);
+      settle(usage, started, options, servedBy);
     }
   }
 
-  async embedQuery(text: string, options: Pick<LlmCallOptions, 'knownNames'> = {}): Promise<number[]> {
+  async embedQuery(text: string, options: Pick<LlmCallOptions, 'knownNames'> = {}): Promise<QueryEmbedding> {
+    const model = await this.embeddings.current();
     const { text: redacted } = redactPii(text, options);
-    return this.withTimeout('embed', (signal) => this.embeddings.embedQuery(redacted, signal));
+    const vector = await this.withTimeout(model, (signal) => model.embedQuery(redacted, signal));
+    return { vector, space: model.space, ...(model.minScore !== undefined && { minScore: model.minScore }) };
   }
 
-  /** Institutional documents: not redacted (their contact details are what students need). */
-  async embedDocuments(texts: string[]): Promise<number[][]> {
-    return this.withTimeout('embed', (signal) => this.embeddings.embedDocuments(texts, signal));
+  /**
+   * Institutional documents: not redacted (their contact details are what students need). With
+   * the model in use, or with `model` (documents being re-indexed for another one).
+   */
+  async embedDocuments(texts: string[], model?: EmbeddingModel): Promise<{ vectors: number[][]; space: EmbeddingSpace }> {
+    const used = model ?? (await this.embeddings.current());
+    return { vectors: await this.withTimeout(used, (signal) => used.embedDocuments(texts, signal)), space: used.space };
+  }
+
+  /** The embedding model in use, to embed several batches with the same one. */
+  currentEmbeddings(): Promise<EmbeddingModel> {
+    return this.embeddings.current();
   }
 
   private async call<T>(
     request: ChatRequest,
     options: LlmCallOptions,
-    run: (prepared: ProviderChatRequest, chat: ChatModel) => Promise<{ value: T; usage: TokenUsage }>,
+    run: (prepared: ProviderChatRequest, chat: ChatModel) => Promise<{ value: T; usage: TokenUsage; servedBy?: ServedBy }>,
   ): Promise<T> {
     const chat = await this.chat.current();
-    const { prepared, settle, started, controller, timer } = this.prepare(chat, request, options);
+    const { prepared, settle, started, controller, timer, timeoutMs } = this.prepare(chat, request, options);
     let usage: TokenUsage | undefined;
+    let servedBy: ServedBy | undefined;
     try {
       const result = await run(prepared, chat);
-      usage = result.usage;
+      ({ usage, servedBy } = result);
       return result.value;
     } catch (error) {
-      throw this.translate(error, request.task, controller);
+      throw this.translate(error, request.task, controller, timeoutMs);
     } finally {
       clearTimeout(timer);
-      settle(usage ?? { inputTokens: estimateTokens(JSON.stringify(prepared)), outputTokens: 0 }, started, options);
+      settle(usage ?? { inputTokens: estimateTokens(JSON.stringify(prepared)), outputTokens: 0 }, started, options, servedBy);
     }
   }
 
@@ -136,18 +162,19 @@ export class LlmService {
     const timer = setTimeout(() => controller.abort(new LlmTimeoutError(request.task, timeoutMs)), timeoutMs);
     prepared.signal = controller.signal;
     const started = Date.now();
-    const settle = (usage: TokenUsage, since: number, opts: LlmCallOptions) => {
+    const settle = (usage: TokenUsage, since: number, opts: LlmCallOptions, servedBy?: ServedBy) => {
       release?.(usage.inputTokens + usage.outputTokens);
       opts.records?.push({
         task: request.task,
-        provider: chat.provider,
-        model: chat.modelName,
+        provider: servedBy?.provider ?? chat.provider,
+        model: servedBy?.model ?? chat.modelName,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
         latencyMs: Date.now() - since,
+        ...(servedBy?.fallback && { fallback: true as const }),
       });
     };
-    return { prepared, settle, started, controller, timer };
+    return { prepared, settle, started, controller, timer, timeoutMs };
   }
 
   /** Keeps the estimated input under LLM_MAX_INPUT_TOKENS: drops old turns, then trims context, then input. */
@@ -163,22 +190,23 @@ export class LlmService {
     return fitted;
   }
 
-  private translate(error: unknown, task: LlmTask, controller: AbortController): unknown {
+  private translate(error: unknown, task: LlmTask, controller: AbortController, timeoutMs: number): unknown {
     if (controller.signal.aborted && controller.signal.reason instanceof LlmTimeoutError) {
       this.logger.warn(`Model call timed out (${task})`);
       return controller.signal.reason;
     }
+    if (error instanceof ProviderError && error.kind === 'timeout') return new LlmTimeoutError(task, timeoutMs);
     return error;
   }
 
-  private async withTimeout<T>(task: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  private async withTimeout<T>(model: EmbeddingModel, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController();
-    const timeoutMs = this.embeddings.timeoutMs ?? this.settings.timeoutMs;
-    const timer = setTimeout(() => controller.abort(new LlmTimeoutError(task, timeoutMs)), timeoutMs);
+    const timeoutMs = model.timeoutMs ?? this.settings.timeoutMs;
+    const timer = setTimeout(() => controller.abort(new LlmTimeoutError('embed', timeoutMs)), timeoutMs);
     try {
       return await work(controller.signal);
     } catch (error) {
-      if (controller.signal.aborted && controller.signal.reason instanceof LlmTimeoutError) throw controller.signal.reason;
+      if (controller.signal.aborted || (error instanceof ProviderError && error.kind === 'timeout')) throw new LlmTimeoutError('embed', timeoutMs);
       throw error;
     } finally {
       clearTimeout(timer);

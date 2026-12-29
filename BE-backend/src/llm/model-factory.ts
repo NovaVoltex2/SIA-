@@ -1,22 +1,25 @@
-import { FakeChatModel } from './fake-chat.model.js';
-import { FakeEmbeddingModel } from './fake-embedding.model.js';
-import { GeminiChatModel, GeminiEmbeddingModel } from './gemini.models.js';
+import { buildTarget } from '../ai/ai-registry.service.js';
+import type { Capability } from '../ai/ai.types.js';
+import { ProviderRunner, type RunTarget } from '../ai/provider-runner.js';
+import { CurrentChatModel, CurrentEmbeddingModel, type TargetSource } from '../ai/routed-models.js';
 import type { LlmModelSettings } from './llm.config.js';
-import type { ChatModel, EmbeddingModel, LlmProvider } from './llm.types.js';
-import { OllamaChatModel, OllamaEmbeddingModel } from './ollama.models.js';
+import type { ChatModel, EmbeddingModel } from './llm.types.js';
 
-/** The chat model of a provider (default: the configured one). */
-export function createChatModel(settings: LlmModelSettings, provider: LlmProvider = settings.provider): ChatModel {
-  const model = settings.chatModels[provider];
-  if (provider === 'gemini') return new GeminiChatModel(model, settings.apiKey!);
-  if (provider === 'ollama') return new OllamaChatModel(model, settings.ollama);
-  return new FakeChatModel(model);
+/** The environment's models without the app or its database, for the evaluation commands. */
+export function createChatModel(settings: LlmModelSettings): ChatModel {
+  return new CurrentChatModel(fixed(settings), new ProviderRunner());
 }
 
-/** The embedding model. One per deployment: vectors of different models can't be compared. */
 export function createEmbeddingModel(settings: LlmModelSettings): EmbeddingModel {
-  const { embeddingProvider, embeddingModel, dimensions } = settings;
-  if (embeddingProvider === 'gemini') return new GeminiEmbeddingModel(embeddingModel, dimensions, settings.apiKey!);
-  if (embeddingProvider === 'ollama') return new OllamaEmbeddingModel(embeddingModel, dimensions, settings.ollama);
-  return new FakeEmbeddingModel(dimensions, embeddingModel);
+  return new CurrentEmbeddingModel(fixed(settings), new ProviderRunner());
+}
+
+function fixed(settings: LlmModelSettings): TargetSource {
+  const lastTargets = <C extends Capability>(capability: C): RunTarget<C>[] | null => {
+    if (capability !== 'chat' && capability !== 'embedding') return null;
+    const target = settings.defaults[capability as 'chat' | 'embedding'];
+    const provider = settings.providers.find(({ name }) => name === target.provider)!;
+    return [buildTarget(capability, target, provider, settings)];
+  };
+  return { lastTargets, targets: async (capability) => lastTargets(capability) };
 }

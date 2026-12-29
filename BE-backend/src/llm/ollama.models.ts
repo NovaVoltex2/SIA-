@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kindOfStatus, ProviderError, type ProviderErrorKind } from '../ai/provider-error.js';
 import {
   ChatModel,
   EmbeddingModel,
@@ -6,6 +7,7 @@ import {
   type ProviderChatRequest,
   type StructuredResult,
   type TokenUsage,
+  type UsageReport,
 } from './llm.types.js';
 import { estimateTokens } from './text.js';
 
@@ -18,12 +20,14 @@ export interface OllamaOptions {
   contextTokens: number;
   /** Local models are slower than Gemini, so they have their own limit per call. */
   timeoutMs: number;
+  /** The provider's name, when it isn't the preset (an admin may register several servers). */
+  provider?: string;
 }
 
 /** An answer from Ollama that isn't a success. Its text never holds the prompt. */
-export class OllamaError extends Error {
-  constructor(message: string) {
-    super(message);
+export class OllamaError extends ProviderError {
+  constructor(message: string, kind: ProviderErrorKind = 'bad_response', status?: number) {
+    super(kind, 'ollama', { message, ...(status !== undefined && { status }) });
     this.name = 'OllamaError';
   }
 }
@@ -39,7 +43,7 @@ interface OllamaChatReply {
 
 /** Chat with a local model through Ollama's REST API: nothing leaves the machine it runs on. */
 export class OllamaChatModel extends ChatModel {
-  readonly provider = 'ollama' as const;
+  readonly provider: string;
   override readonly timeoutMs: number;
 
   constructor(
@@ -47,6 +51,7 @@ export class OllamaChatModel extends ChatModel {
     private readonly options: OllamaOptions,
   ) {
     super();
+    this.provider = options.provider ?? 'ollama';
     this.timeoutMs = options.timeoutMs;
   }
 
@@ -71,7 +76,7 @@ export class OllamaChatModel extends ChatModel {
     } catch {
       throw new OllamaError(`${this.modelName} did not return valid JSON (${reply.done_reason ?? 'unknown reason'})`);
     }
-    return { value: schema.parse(json), usage: usageFrom(reply, request, text) };
+    return { value: valid(json, schema, this.modelName), usage: usageFrom(reply, request, text) };
   }
 
   async *stream(request: ProviderChatRequest): AsyncIterable<string | { usage: TokenUsage }> {
@@ -79,7 +84,7 @@ export class OllamaChatModel extends ChatModel {
     let output = '';
     let last: OllamaChatReply = {};
     for await (const reply of jsonLines(response)) {
-      if (reply.error) throw new OllamaError(`Ollama stopped: ${reply.error}`);
+      if (reply.error) throw new OllamaError(`Ollama stopped: ${reply.error}`, 'unavailable');
       const text = reply.message?.content;
       if (text) {
         output += text;
@@ -87,7 +92,7 @@ export class OllamaChatModel extends ChatModel {
       }
       if (reply.done) last = reply;
     }
-    if (!last.done) throw new OllamaError('Ollama closed the answer before it was finished');
+    if (!last.done) throw new OllamaError('Ollama closed the answer before it was finished', 'unavailable');
     yield { usage: usageFrom(last, request, output) };
   }
 
@@ -114,7 +119,7 @@ export class OllamaChatModel extends ChatModel {
       keep_alive: keepAlive(this.options.keepAlive),
       ...(format !== undefined && { format }),
       options: {
-        temperature: format === undefined ? 0.2 : 0,
+        temperature: request.parameters?.temperature ?? (format === undefined ? 0.2 : 0),
         num_ctx: this.options.contextTokens,
         num_predict: request.maxOutputTokens,
       },
@@ -124,7 +129,7 @@ export class OllamaChatModel extends ChatModel {
 
 /** Local embeddings through Ollama, cut to EMBEDDING_DIMENSIONS where the model supports it. */
 export class OllamaEmbeddingModel extends EmbeddingModel {
-  readonly provider = 'ollama' as const;
+  readonly provider: string;
   override readonly timeoutMs: number;
 
   constructor(
@@ -133,25 +138,27 @@ export class OllamaEmbeddingModel extends EmbeddingModel {
     private readonly options: OllamaOptions,
   ) {
     super();
+    this.provider = options.provider ?? 'ollama';
     this.timeoutMs = options.timeoutMs;
   }
 
-  async embedDocuments(texts: string[], signal: AbortSignal): Promise<number[][]> {
-    return texts.length ? this.embed(texts, signal) : [];
+  async embedDocuments(texts: string[], signal: AbortSignal, report?: UsageReport): Promise<number[][]> {
+    return texts.length ? this.embed(texts, signal, report) : [];
   }
 
-  async embedQuery(text: string, signal: AbortSignal): Promise<number[]> {
-    return (await this.embed([queryText(this.modelName, text)], signal))[0];
+  async embedQuery(text: string, signal: AbortSignal, report?: UsageReport): Promise<number[]> {
+    return (await this.embed([queryText(this.modelName, text)], signal, report))[0];
   }
 
-  private async embed(input: string[], signal: AbortSignal): Promise<number[][]> {
+  private async embed(input: string[], signal: AbortSignal, report?: UsageReport): Promise<number[][]> {
     const response = await post(
       this.options,
       '/api/embed',
       { model: this.modelName, input, dimensions: this.dimensions, keep_alive: keepAlive(this.options.keepAlive) },
       signal,
     );
-    const { embeddings = [] } = (await response.json()) as { embeddings?: number[][] };
+    const { embeddings = [], prompt_eval_count: tokens } = (await response.json()) as { embeddings?: number[][]; prompt_eval_count?: number };
+    if (tokens !== undefined) report?.({ inputTokens: tokens, outputTokens: 0 });
     if (embeddings.length !== input.length || embeddings.some((vector) => vector.length !== this.dimensions)) {
       throw new OllamaError(
         `${this.modelName} returned ${embeddings.length} vectors of ${embeddings[0]?.length ?? 0} numbers; ` +
@@ -162,24 +169,17 @@ export class OllamaEmbeddingModel extends EmbeddingModel {
   }
 }
 
-/** Why the server can't run `model` right now, or null when it can. */
-export async function ollamaProblem(options: Pick<OllamaOptions, 'baseUrl'>, model: string): Promise<string | null> {
-  try {
-    const response = await fetch(`${options.baseUrl}/api/tags`, { signal: AbortSignal.timeout(3000) });
-    if (!response.ok) return `Ollama answered ${response.status}`;
-    const { models = [] } = (await response.json()) as { models?: { name: string }[] };
-    const wanted = model.includes(':') ? model : `${model}:latest`;
-    return models.some(({ name }) => name === wanted) ? null : `The model isn't downloaded: run "ollama pull ${model}"`;
-  } catch {
-    return 'Ollama is not reachable: is "ollama serve" running?';
-  }
-}
-
 /** Qwen3 embedding models expect the task with a query (not with documents). */
 function queryText(model: string, text: string): string {
   return /(^|\/)qwen3-embedding(:|$)/.test(model)
     ? `Instruct: Given a student's question, retrieve passages of university documents that answer it\nQuery: ${text}`
     : text;
+}
+
+function valid<T>(json: unknown, schema: z.ZodType<T>, model: string): T {
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new OllamaError(`${model} did not follow the JSON schema`);
+  return parsed.data;
 }
 
 /** Ollama reads a bare number as seconds, but only as a JSON number. */
@@ -198,11 +198,11 @@ async function post(options: OllamaOptions, path: string, body: unknown, signal:
     });
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new OllamaError('Ollama is not reachable');
+    throw new OllamaError('Ollama is not reachable', 'unavailable');
   }
   if (!response.ok) {
     const { error } = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new OllamaError(`Ollama answered ${response.status}${error ? `: ${error.slice(0, 200)}` : ''}`);
+    throw new OllamaError(`Ollama answered ${response.status}${error ? `: ${error.slice(0, 200)}` : ''}`, kindOfStatus(response.status), response.status);
   }
   return response;
 }

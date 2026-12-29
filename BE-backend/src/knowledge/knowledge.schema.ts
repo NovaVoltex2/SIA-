@@ -109,9 +109,16 @@ export class KnowledgeChunkEntity {
   @Prop({ type: String, required: true })
   text: string;
 
-  /** Atlas Vector Search index `knowledge_chunks_embedding` (created at startup). */
+  /** Atlas Vector Search index `knowledge_chunks_embedding_<size>` (EmbeddingSpacesService). */
   @Prop({ type: [Number], required: true })
   embedding: number[];
+
+  /**
+   * What made the vector: `<provider>/<model>@<dimensions>#<version>`. A chunk has one row per
+   * embedding model kept; vectors are only ever compared within the same space.
+   */
+  @Prop({ type: String })
+  embeddingSpace?: string;
 
   @Prop({ type: Number })
   page?: number;
@@ -139,4 +146,4 @@ export class KnowledgeChunkEntity {
   tokenCount: number;
 }
 export const KnowledgeChunkSchema = SchemaFactory.createForClass(KnowledgeChunkEntity);
-KnowledgeChunkSchema.index({ documentId: 1, ingestRun: 1, index: 1 });
+KnowledgeChunkSchema.index({ documentId: 1, ingestRun: 1, index: 1, embeddingSpace: 1 }, { unique: true });
