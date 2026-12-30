@@ -14,6 +14,8 @@ interface Session {
   isSuperAdmin: boolean;
   /** Rights officers and admins: the request queue and the reports. */
   isTriage: boolean;
+  /** Staff of a service: the cases sent to it and its listing. */
+  isProvider: boolean;
   signIn: (result: Tokens & { user: User }) => void;
   signOut: () => Promise<void>;
   /** Forgets the sign-in here, when the server already ended it. */
@@ -62,6 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isAdmin: !!user?.roles.some((role) => role === 'admin' || role === 'super_admin'),
       isSuperAdmin: !!user?.roles.includes('super_admin'),
       isTriage: !!user?.roles.some((role) => role === 'rights_officer' || role === 'admin' || role === 'super_admin'),
+      isProvider: !!user?.providerId && user.roles.some((role) => role === 'provider' || role === 'rights_officer'),
       signIn: ({ user: next, ...tokens }) => {
         setTokens(tokens);
         setUser(next);

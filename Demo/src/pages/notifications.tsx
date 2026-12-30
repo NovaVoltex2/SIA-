@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { call } from '@/api/client';
 import { type Channel, CHANNELS, type CursorPage, type Notification, type Preferences } from '@/api/types';
@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAction } from '@/hooks/use-action';
 import { usePagedList, useQuery } from '@/hooks/use-query';
 import { formatDate } from '@/lib/format';
-import { useLiveNotifications } from '@/lib/live-notifications';
+import { useLiveNotifications, useLiveReload } from '@/lib/live-notifications';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
@@ -36,17 +36,15 @@ export function NotificationsPage() {
 }
 
 function Inbox() {
-  const { isStudent, isTriage } = useSession();
-  const { received, refreshUnread, unread } = useLiveNotifications();
+  const { isStudent, isTriage, isProvider } = useSession();
+  const { refreshUnread, unread } = useLiveNotifications();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { busy, run } = useAction();
   const list = usePagedList<Notification>(`inbox:${unreadOnly}`, (cursor, signal) =>
     call<CursorPage<Notification>>('GET /notifications', { query: { limit: 20, cursor, unread: unreadOnly || undefined }, signal }),
   );
   const { reload } = list;
-  useEffect(() => {
-    if (received) void reload();
-  }, [received, reload]);
+  useLiveReload(reload);
 
   const markRead = (id: string) => run(async () => {
     await call('POST /notifications/:id/read', { params: { id } });
@@ -75,6 +73,8 @@ function Inbox() {
                       {formatDate(item.createdAt)}
                       {item.priority !== 'normal' && <StatusBadge status={item.priority} />}
                       {item.ref && (isStudent || isTriage) && <Link to={`${isStudent ? '' : '/admin'}/requests/${item.ref}`} className="text-foreground underline underline-offset-2">Open {item.ref}</Link>}
+                      {/* The notification names the request, not the case sent to this service. */}
+                      {item.ref && isProvider && !isTriage && <Link to="/provider/cases" className="text-foreground underline underline-offset-2">See your cases</Link>}
                     </p>
                   </div>
                   {!item.read && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void markRead(item.id)}>Mark as read</Button>}

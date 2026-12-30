@@ -1,17 +1,17 @@
 import { Link, useParams } from 'react-router';
-import type { CaseNote, FollowUp, HistoryEntry, StaffFile, TriageRequest } from '@/api/admin-types';
+import type { CaseNote, FollowUp, StaffFile, TriageRequest } from '@/api/admin-types';
 import { call } from '@/api/client';
-import { type Category, type ProviderPage, URGENCIES } from '@/api/types';
+import { type Category, URGENCIES } from '@/api/types';
 import { ConfirmButton } from '@/components/confirm-button';
 import { FormChoice, readForm, TextField } from '@/components/field';
+import { CaseNotes, History, StaffFiles } from '@/components/case-panels';
 import { FormDialog } from '@/components/form-dialog';
 import { Facts, Page, Panel } from '@/components/page';
-import { Async, EmptyState, ErrorNote } from '@/components/states';
+import { ProviderChoice } from '@/components/provider-choice';
+import { Async, EmptyState } from '@/components/states';
 import { StatusBadge } from '@/components/status-badge';
-import { Button } from '@/components/ui/button';
-import { useAction } from '@/hooks/use-action';
 import { useQuery } from '@/hooks/use-query';
-import { formatBytes, formatDate, humanize } from '@/lib/format';
+import { formatDate, humanize } from '@/lib/format';
 import { options } from '@/lib/options';
 import { useSession } from '@/lib/session';
 
@@ -72,7 +72,11 @@ export function AdminRequestDetailPage() {
                 )}
               </Panel>
               <FollowUps requestRef={ref} finished={FINISHED.includes(request.status)} />
-              <Files requestRef={ref} />
+              <StaffFiles
+                id={ref}
+                load={(signal) => call<StaffFile[]>('GET /triage/requests/:ref/attachments', { params: { ref }, signal })}
+                link={(id) => call<{ url: string }>('GET /triage/requests/:ref/attachments/:id/download-url', { params: { ref, id } })}
+              />
               {user?.roles.includes('rights_officer') && <Notes requestRef={ref} />}
             </div>
             <div className="space-y-4">
@@ -156,11 +160,6 @@ function Triage({ request, onChange }: { request: TriageRequest; onChange: (requ
 }
 
 function Refer({ request, onChange }: { request: TriageRequest; onChange: (request: TriageRequest) => void }) {
-  const providers = useQuery(`refer:${request.category}`, async (signal) => {
-    const matching = await call<ProviderPage>('GET /providers', { auth: false, query: { category: request.category, limit: 50 }, signal });
-    return matching.items.length ? matching : call<ProviderPage>('GET /providers', { auth: false, query: { limit: 50 }, signal });
-  });
-  const items = (providers.data?.items ?? []).filter((provider) => provider.acceptingReferrals);
   return (
     <FormDialog
       variant="secondary"
@@ -171,24 +170,9 @@ function Refer({ request, onChange }: { request: TriageRequest; onChange: (reque
       success="Provider proposed"
       action={async (form) => onChange(await call('POST /triage/requests/:ref/referrals', { params: { ref: request.ref }, body: readForm(form) }))}
     >
-      <ErrorNote error={providers.error} />
-      <FormChoice label="Provider" name="providerId" options={items.map((provider) => ({ value: provider.id, label: provider.name }))} hint={items.length ? "Those for this category that take requests now, or all of them if none match." : 'No verified provider takes requests now.'} />
+      <ProviderChoice category={request.category} />
       <TextField label="Note (optional)" name="note" maxLength={500} />
     </FormDialog>
-  );
-}
-
-function History({ entries }: { entries: HistoryEntry[] }) {
-  return (
-    <ol className="space-y-3 px-5 pb-5 text-sm">
-      {entries.map((entry, index) => (
-        <li key={index}>
-          <span className="font-medium">{humanize(entry.status)}</span>
-          <span className="block text-muted-foreground">{formatDate(entry.at)}</span>
-          {entry.note && <span className="block break-words">{entry.note}</span>}
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -261,63 +245,12 @@ function FollowUps({ requestRef: ref, finished }: { requestRef: string; finished
   );
 }
 
-function Files({ requestRef: ref }: { requestRef: string }) {
-  const query = useQuery(`staff-files:${ref}`, (signal) => call<StaffFile[]>('GET /triage/requests/:ref/attachments', { params: { ref }, signal }));
-  const { busy, error, run } = useAction();
-  return (
-    <Panel title="Files">
-      {!!error && <div className="px-5 pb-3"><ErrorNote error={error} /></div>}
-      <Async query={query} rows={1}>
-        {(files) =>
-          files.length ? (
-            <ul className="divide-y border-t text-sm">
-              {files.map((file) => (
-                <li key={file.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <span className="min-w-40 flex-1">
-                    <span className="block font-medium break-all">{file.filename}</span>
-                    <span className="text-muted-foreground">{formatBytes(file.size)}, {formatDate(file.uploadedAt)}</span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void run(async () => window.location.assign((await call<{ url: string }>('GET /triage/requests/:ref/attachments/:id/download-url', { params: { ref, id: file.id } })).url))}
-                  >
-                    Download
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-5 pb-5 text-sm text-muted-foreground">No files attached.</p>
-          )
-        }
-      </Async>
-    </Panel>
-  );
-}
-
 /** Rights officers only: the API refuses admins. */
 function Notes({ requestRef: ref }: { requestRef: string }) {
   const query = useQuery(`notes:${ref}`, (signal) => call<CaseNote[]>('GET /triage/requests/:ref/notes', { params: { ref }, signal }));
   return (
     <Panel title="Case notes" intro="Written by providers. Only rights officers can read them all.">
-      <Async query={query} rows={1}>
-        {(notes) =>
-          notes.length ? (
-            <ul className="divide-y border-t text-sm">
-              {notes.map((note) => (
-                <li key={note.id} className="px-5 py-3">
-                  <p className="whitespace-pre-wrap">{note.body}</p>
-                  <p className="mt-1 text-muted-foreground">{note.provider.name}, {humanize(note.type)}, {formatDate(note.createdAt)}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-5 pb-5 text-sm text-muted-foreground">No case notes.</p>
-          )
-        }
-      </Async>
+      <CaseNotes query={query} />
     </Panel>
   );
 }

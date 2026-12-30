@@ -9,7 +9,7 @@ The 77 backend endpoints behind the staff and admin screens, and where to test e
 | Rights officer | Requests, Reports, and the case notes of a request |
 | Admin | Requests (without case notes), Reports, Students, Accounts, Directory, Knowledge, WhatsApp |
 | Super admin | The same as an admin, plus AI and Audit log |
-| Provider staff | Only the shared pages. Their own routes (`/portal`) have no screens here |
+| Provider staff | Cases and Your listing: see [`PROVIDER_API_ENDPOINTS.md`](PROVIDER_API_ENDPOINTS.md) |
 
 The portal hides what an account can't use, but the backend is what enforces it (403).
 
@@ -143,7 +143,3 @@ A provider without models, such as Groq, needs one added under Set up before it 
 | `GET /admin/whatsapp/qr` (admin) | | `{ image }`. 409 when paired or not connected | Pair a phone |
 | `POST /admin/whatsapp/logout` (admin) | | The status | Unpair |
 | `GET /admin/audit-logs` (super admin) | `?action`, `?caseRef`, `?actorId`, `?resourceType`, `?resourceId`, `?outcome`, `?from`, `?to`, `?limit`, `?cursor` | List of entries | Audit log |
-
-## Left out on purpose
-
-`/portal`: the work of provider staff (accepting, answering and resolving a referral, writing case notes). Use Swagger for it.

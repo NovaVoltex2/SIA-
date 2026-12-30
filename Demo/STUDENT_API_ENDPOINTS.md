@@ -133,4 +133,4 @@ At the server root, not under `/api/v1`.
 ## Left out on purpose
 
 - Staff and admin routes, `/auth/mfa` and `POST /invites/accept` are in [`ADMIN_API_ENDPOINTS.md`](ADMIN_API_ENDPOINTS.md).
-- `/portal`: the work of provider staff. This demo has no screens for it.
+- `/portal`, the work of provider staff, is in [`PROVIDER_API_ENDPOINTS.md`](PROVIDER_API_ENDPOINTS.md).

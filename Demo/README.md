@@ -3,6 +3,7 @@
 A small web app to try and test the SIA backend. What you see depends on the account you sign in with:
 
 - **Students**: the assistant, help requests, consent, files, the service directory, notifications and WhatsApp linking.
+- **Provider staff**: the cases students shared with their service, messages, case notes, files, and the service's own listing.
 - **Rights officers**: the request queue and the reports.
 - **Admins**: also student and staff accounts, invites, the directory, the knowledge documents and the WhatsApp gateway.
 - **Super admins**: also the AI settings and the audit log.
@@ -50,7 +51,7 @@ What some screens need from the backend:
 | Password reset email | `WEB_APP_URL=http://localhost:5173`. Locally the email lands in Mailpit, http://localhost:8025 |
 | Notifications by email, SMS or WhatsApp | The worker running. Notifications in the portal don't need it |
 | Using a WhatsApp link code | A paired WhatsApp number |
-| Accepting, answering or resolving a request | A provider account, through Swagger (`/docs`): this demo has no provider screens |
+| Accepting, answering or resolving a request | An account with the role Provider, linked to a provider (Accounts, as an admin). The steps are in [`PROVIDER_API_ENDPOINTS.md`](PROVIDER_API_ENDPOINTS.md#try-the-whole-journey) |
 
 ## Testing with it
 
@@ -69,6 +70,7 @@ The portal doesn't imitate these; the screens say so where it matters.
 - Accounts can't be deleted, only disabled.
 - Admins have no route to create a student. "Add a student" uses the public sign-up and then ends the session that opens.
 - The student list filters by status only: no search, no sorting. A student's requests filter by status only, newest first.
+- A notification names the request, not the provider's case, so provider staff are sent to the list of cases.
 - An archived provider can't be brought back, and an optional text (such as a description) can be changed but not emptied.
 - Two-step login gives a key to type or a link to open, not a QR code.
 - Chat messages can't carry files; files belong to a request.
@@ -81,11 +83,11 @@ src/
   lib/          session, live notifications, formatting
   hooks/        loading data (use-query), running changes (use-action)
   components/   shared pieces; ui/ is shadcn/ui
-  pages/        one file per screen; admin/ has the staff and admin ones
+  pages/        one file per screen; admin/ has the staff and admin ones, provider/ the provider staff ones
 ```
 
 Every call goes through `call()` or `stream()` in `src/api/client.ts` with a key from `endpoints.ts`, such as `call('GET /requests', { query: { status } })`. That one path adds the token, renews it once when it expired, writes the log and turns failures into an `ApiError`.
 
-To add an endpoint: add it to `endpoints.ts` and [`STUDENT_API_ENDPOINTS.md`](STUDENT_API_ENDPOINTS.md) or [`ADMIN_API_ENDPOINTS.md`](ADMIN_API_ENDPOINTS.md), its response to `types.ts` or `admin-types.ts`, then call it from a page.
+To add an endpoint: add it to `endpoints.ts` and [`STUDENT_API_ENDPOINTS.md`](STUDENT_API_ENDPOINTS.md), [`PROVIDER_API_ENDPOINTS.md`](PROVIDER_API_ENDPOINTS.md) or [`ADMIN_API_ENDPOINTS.md`](ADMIN_API_ENDPOINTS.md), its response to `types.ts` or `admin-types.ts`, then call it from a page.
 
 Tokens are kept in `sessionStorage`, which is fine for a demo but not for production.

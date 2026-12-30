@@ -66,7 +66,7 @@ export function SignInPage() {
   return (
     <AuthPage
       title="Sign in to the SIA demo"
-      intro="For trying the student, staff and admin sides of SIA. What you see depends on your account."
+      intro="For trying the student, provider, staff and admin sides of SIA. What you see depends on your account."
       footer={
         <>
           <Link to="/register" className={link}>Create a student account</Link>

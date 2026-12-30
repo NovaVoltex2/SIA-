@@ -10,7 +10,7 @@ A secure, cloud-native, AI-assisted student support platform. Students reach ver
 | --- | --- |
 | [`BE-backend/`](BE-backend/) | API and worker: NestJS 12, MongoDB Atlas, LangGraph + Gemini (RAG), WhatsApp, notifications |
 | [`FE-Frontend/`](FE-Frontend/) | React web app: student interface, provider portal, admin dashboard |
-| [`Demo/`](Demo/) | Standalone demo portal to try and test the student, staff and admin endpoints |
+| [`Demo/`](Demo/) | Standalone demo portal to try and test the student, provider, staff and admin endpoints |
 | [`infra/`](infra/) | Terraform for AWS (App Runner, ECR, S3, SQS, SES, Secrets Manager, IAM, CloudWatch) |
 | [`docs/`](docs/) | Proposal, architecture diagrams, decision records |
 | `.github/` | CI/CD workflows (path-filtered per app), PR template |

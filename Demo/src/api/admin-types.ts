@@ -1,5 +1,5 @@
 /** Response shapes of the staff and admin endpoints, copied from the backend's views. */
-import type { Category, Provider, ReferralStatus, RequestStatus, RequestSummary, Role, Urgency } from './types';
+import type { Category, ConsentScope, Provider, ReferralStatus, RequestStatus, RequestSummary, Role, Urgency } from './types';
 
 export const ROLES = ['student', 'provider', 'rights_officer', 'admin', 'super_admin'] as const satisfies readonly Role[];
 export const SENSITIVITIES = ['low', 'high', 'critical'] as const;
@@ -89,6 +89,28 @@ export interface Approval {
   summary: string | null;
   requestedAt: string;
 }
+
+/** A case in the list of the service it was sent to. */
+export interface CaseSummary {
+  id: string;
+  status: ReferralStatus;
+  request?: { ref: string; category: string; urgency: Urgency };
+  sentAt: string;
+  updatedAt: string;
+}
+interface CaseBase {
+  id: string;
+  status: ReferralStatus;
+  fromProvider?: Named;
+  sentAt: string;
+  history: { status: string; at: string; note?: string }[];
+}
+/** Without `consent`, the service no longer has the case and sees only its reference. */
+export type OpenCase = CaseBase & {
+  consent: { scopes: ConsentScope[]; grantedAt: string };
+  request: Omit<RequestSummary, 'updatedAt'> & { description: string; student?: { displayName: string; email: string } };
+};
+export type ProviderCase = OpenCase | (CaseBase & { consent?: undefined; request: { ref: string } });
 
 /** `null`: a small number hidden to protect students. */
 export type Count = number | null;

@@ -1,7 +1,7 @@
 /**
- * Every student, staff and admin endpoint this portal uses, and the screen that exercises it. API calls take
+ * Every student, provider, staff and admin endpoint this portal uses, and the screen that exercises it. API calls take
  * one of these keys, so an endpoint missing from this list doesn't compile.
- * Details: STUDENT_API_ENDPOINTS.md and ADMIN_API_ENDPOINTS.md.
+ * Details: STUDENT_API_ENDPOINTS.md, PROVIDER_API_ENDPOINTS.md and ADMIN_API_ENDPOINTS.md.
  */
 export const ENDPOINTS = {
   'POST /auth/register': { group: 'Sign-in', title: 'Sign up as a student', where: 'Create account', to: '/register' },
@@ -140,6 +140,27 @@ export const ENDPOINTS = {
   'POST /admin/whatsapp/logout': { group: 'WhatsApp gateway (admin)', title: 'Unpair the number', where: 'WhatsApp', to: '/admin/whatsapp' },
 
   'GET /admin/audit-logs': { group: 'Audit log (super admin)', title: 'Search the audit log', where: 'Audit log', to: '/admin/audit' },
+
+  'GET /portal/referrals': { group: 'Cases (provider staff)', title: 'List the cases sent to your service', where: 'Cases', to: '/provider/cases' },
+  'GET /portal/referrals/:id': { group: 'Cases (provider staff)', title: 'Get a case', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/referrals/:id/accept': { group: 'Cases (provider staff)', title: 'Accept a case', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/referrals/:id/request-info': { group: 'Cases (provider staff)', title: 'Ask the student for information', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/referrals/:id/redirect': { group: 'Cases (provider staff)', title: 'Pass a case to another service', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/referrals/:id/decline': { group: 'Cases (provider staff)', title: 'Decline a case', where: 'Open a case', to: '/provider/cases' },
+  'GET /portal/referrals/:id/messages': { group: 'Cases (provider staff)', title: 'Read the messages with the student', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/referrals/:id/messages': { group: 'Cases (provider staff)', title: 'Send the student a message', where: 'Open a case', to: '/provider/cases' },
+  'PATCH /portal/requests/:ref/status': { group: 'Cases (provider staff)', title: 'Resolve or reopen a case', where: 'Open a case', to: '/provider/cases' },
+  'GET /portal/requests/:ref/notes': { group: 'Cases (provider staff)', title: 'Read your case notes', where: 'Open a case', to: '/provider/cases' },
+  'POST /portal/requests/:ref/notes': { group: 'Cases (provider staff)', title: 'Add a case note', where: 'Open a case', to: '/provider/cases' },
+  'GET /portal/requests/:ref/attachments': { group: 'Cases (provider staff)', title: 'List the files', where: 'Open a case', to: '/provider/cases' },
+  'GET /portal/requests/:ref/attachments/:id/download-url': { group: 'Cases (provider staff)', title: 'Get a download link', where: 'Open a case', to: '/provider/cases' },
+  'GET /portal/requests/:ref/follow-ups': { group: 'Cases (provider staff)', title: 'List the follow-ups', where: 'Open a case', to: '/provider/cases' },
+
+  'GET /portal/provider': { group: 'Listing (provider staff)', title: 'Get your listing', where: 'Your listing', to: '/provider/listing' },
+  'PATCH /portal/provider': { group: 'Listing (provider staff)', title: 'Update your listing', where: 'Your listing', to: '/provider/listing' },
+  'POST /portal/provider/services': { group: 'Listing (provider staff)', title: 'Add a service', where: 'Your listing', to: '/provider/listing' },
+  'PATCH /portal/provider/services/:serviceId': { group: 'Listing (provider staff)', title: 'Update a service', where: 'Your listing', to: '/provider/listing' },
+  'DELETE /portal/provider/services/:serviceId': { group: 'Listing (provider staff)', title: 'Remove a service', where: 'Your listing', to: '/provider/listing' },
 
   'GET /health': { group: 'Server', title: 'Check the app is running', where: 'Overview', to: '/overview' },
   'GET /ready': { group: 'Server', title: 'Check the app can serve requests', where: 'Overview', to: '/overview' },

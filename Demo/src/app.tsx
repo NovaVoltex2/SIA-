@@ -20,6 +20,9 @@ import { EndpointsPage } from '@/pages/endpoints';
 import { NewRequestPage } from '@/pages/new-request';
 import { NotificationsPage } from '@/pages/notifications';
 import { OverviewPage } from '@/pages/overview';
+import { CasePage } from '@/pages/provider/case';
+import { CasesPage } from '@/pages/provider/cases';
+import { ListingPage } from '@/pages/provider/listing';
 import { RequestDetailPage } from '@/pages/request-detail';
 import { RequestsPage } from '@/pages/requests';
 import { ServiceDetailPage, ServicesPage } from '@/pages/services';
@@ -45,14 +48,15 @@ function SignedIn() {
 }
 
 function StudentOnly() {
-  const { isStudent, isTriage } = useSession();
+  const { isStudent, isTriage, isProvider } = useSession();
   if (isStudent) return <Outlet />;
   if (isTriage) return <Navigate to="/admin/requests" replace />;
+  if (isProvider) return <Navigate to="/provider/cases" replace />;
   return <EmptyState title="This page is for students">Sign in with a student account to use it.</EmptyState>;
 }
 
 /** The API checks this too: here it only saves a page full of refusals. */
-function Only({ allow, who }: { allow: 'isTriage' | 'isAdmin' | 'isSuperAdmin'; who: string }) {
+function Only({ allow, who }: { allow: 'isProvider' | 'isTriage' | 'isAdmin' | 'isSuperAdmin'; who: string }) {
   return useSession()[allow] ? <Outlet /> : <EmptyState title={`This page is for ${who}`}>Sign out and sign in with another account to use it.</EmptyState>;
 }
 
@@ -75,6 +79,11 @@ export function App() {
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="/requests/new" element={<NewRequestPage />} />
           <Route path="/requests/:ref" element={<RequestDetailPage />} />
+        </Route>
+        <Route element={<Only allow="isProvider" who="staff of a service" />}>
+          <Route path="/provider/cases" element={<CasesPage />} />
+          <Route path="/provider/cases/:id" element={<CasePage />} />
+          <Route path="/provider/listing" element={<ListingPage />} />
         </Route>
         <Route element={<Only allow="isTriage" who="rights officers and admins" />}>
           <Route path="/admin/requests" element={<AdminRequestsPage />} />

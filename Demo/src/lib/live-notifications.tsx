@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError, call, stream } from '@/api/client';
 import type { Notification } from '@/api/types';
@@ -71,4 +71,15 @@ export function useLiveNotifications() {
   const live = useContext(LiveContext);
   if (!live) throw new Error('useLiveNotifications needs LiveNotificationsProvider');
   return live;
+}
+
+/** Loads a list or page again when a notification arrives while it is open. */
+export function useLiveReload(reload: () => Promise<void>) {
+  const { received } = useLiveNotifications();
+  const seen = useRef(received);
+  useEffect(() => {
+    if (seen.current === received) return;
+    seen.current = received;
+    void reload();
+  }, [received, reload]);
 }

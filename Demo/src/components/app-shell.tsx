@@ -1,4 +1,4 @@
-import { BookOpen, ChartColumn, FolderOpen, History, House, type LucideIcon, MessageCircle, Plus, ScrollText, Search, Sparkles, Store, UserCog, Users } from 'lucide-react';
+import { BookOpen, ChartColumn, FolderOpen, History, House, Inbox, type LucideIcon, MessageCircle, Plus, ScrollText, Search, Sparkles, Store, UserCog, Users } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ApiLogButton } from '@/components/api-log';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -9,7 +9,9 @@ import { cn } from '@/lib/utils';
 const tab = 'inline-flex h-9 shrink-0 items-center rounded-full px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:px-3.5';
 const tabClass = ({ isActive }: { isActive: boolean }) => cn(tab, isActive && 'bg-background font-medium text-foreground');
 
-const STAFF_SECTIONS: { to: string; label: string; icon: LucideIcon; allow: 'isTriage' | 'isAdmin' | 'isSuperAdmin' }[] = [
+const STAFF_SECTIONS: { to: string; label: string; icon: LucideIcon; allow: 'isProvider' | 'isTriage' | 'isAdmin' | 'isSuperAdmin' }[] = [
+  { to: '/provider/cases', label: 'Cases', icon: Inbox, allow: 'isProvider' },
+  { to: '/provider/listing', label: 'Your listing', icon: Store, allow: 'isProvider' },
   { to: '/admin/requests', label: 'Requests', icon: FolderOpen, allow: 'isTriage' },
   { to: '/admin/reports', label: 'Reports', icon: ChartColumn, allow: 'isTriage' },
   { to: '/students', label: 'Students', icon: Users, allow: 'isAdmin' },

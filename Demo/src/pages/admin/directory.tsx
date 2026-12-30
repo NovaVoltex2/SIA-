@@ -1,6 +1,6 @@
 import { type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { type AdminCategory, type AdminProvider, type AdminProviderPage, type ProviderService, SENSITIVITIES } from '@/api/admin-types';
+import { type AdminCategory, type AdminProvider, type AdminProviderPage, SENSITIVITIES } from '@/api/admin-types';
 import { call } from '@/api/client';
 import { PROVIDER_TYPES, URGENCIES } from '@/api/types';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -9,6 +9,7 @@ import { FormDialog } from '@/components/form-dialog';
 import { Facts, Page, Panel } from '@/components/page';
 import { PageTabs } from '@/components/page-tabs';
 import { Pager } from '@/components/pager';
+import { ContactFields, ProviderServices, readContact } from '@/components/provider-listing';
 import { Async, EmptyState, ErrorNote } from '@/components/states';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -36,7 +37,6 @@ export function DirectoryPage() {
 
 function ProviderFields({ provider }: { provider?: AdminProvider }) {
   const categories = useCategories();
-  const place = provider?.locations[0];
   return (
     <>
       <TextField label="Name" name="name" defaultValue={provider?.name} maxLength={150} required />
@@ -50,30 +50,20 @@ function ProviderFields({ provider }: { provider?: AdminProvider }) {
         defaultValue={provider?.categories}
         options={(categories.data ?? []).filter((item) => item.active || provider?.categories.includes(item.slug)).map((item) => ({ value: item.slug, label: item.label }))}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Place" name="placeLabel" defaultValue={place?.label} maxLength={120} placeholder="Main campus, Block B" />
-        <TextField label="City" name="placeCity" defaultValue={place?.city} maxLength={80} />
-        <TextField label="Email" name="email" type="email" defaultValue={provider?.contact.email} />
-        <TextField label="Phone" name="phone" type="tel" defaultValue={provider?.contact.phone} placeholder="+237670000000" />
-        <TextField label="WhatsApp" name="whatsapp" type="tel" defaultValue={provider?.contact.whatsapp} placeholder="+237670000000" />
-        <TextField label="Website" name="website" type="url" defaultValue={provider?.contact.website} placeholder="https://" />
-      </div>
+      <ContactFields provider={provider} />
       <p className="text-sm text-muted-foreground">A place needs both a name and a city. Verifying needs at least one way to contact them.</p>
     </>
   );
 }
 
 function readProvider(form: HTMLFormElement, current?: AdminProvider) {
-  const { name, type, description, placeLabel, placeCity, email, phone, whatsapp, website } = readForm(form);
-  // Only the first place is edited here: the others, and its region and address, are sent back as they were.
-  const place = placeLabel || placeCity ? [{ ...current?.locations[0], label: placeLabel ?? '', city: placeCity ?? '' }] : [];
+  const { name, type, description } = readForm(form);
   return {
     name,
     type,
     ...(description && { description }),
     categories: readList(form, 'categories'),
-    locations: [...place, ...(current?.locations.slice(1) ?? [])],
-    contact: { ...(email && { email }), ...(phone && { phone }), ...(whatsapp && { whatsapp }), ...(website && { website }) },
+    ...readContact(form, current),
   };
 }
 
@@ -282,7 +272,14 @@ export function AdminProviderPageView() {
           <div className="grid items-start gap-4 lg:grid-cols-[1.6fr_1fr]">
             <div className="space-y-4">
               {provider.description && <Panel title="What they do"><p className="px-5 pb-5 text-[0.95rem] leading-relaxed whitespace-pre-wrap">{provider.description}</p></Panel>}
-              <Services provider={provider} onChange={query.reload} />
+              <ProviderServices
+                services={provider.services}
+                editable={!provider.archivedAt}
+                onChange={query.reload}
+                add={(body) => call('POST /admin/providers/:id/services', { params: { id }, body })}
+                update={(serviceId, body) => call('PATCH /admin/providers/:id/services/:serviceId', { params: { id, serviceId }, body })}
+                remove={(serviceId) => call('DELETE /admin/providers/:id/services/:serviceId', { params: { id, serviceId } })}
+              />
             </div>
             <div className="space-y-4">
               <Panel title="Details">
@@ -313,88 +310,5 @@ export function AdminProviderPageView() {
         </Page>
       )}
     </Async>
-  );
-}
-
-function ServiceFields({ service }: { service?: ProviderService }) {
-  return (
-    <>
-      <TextField label="Name" name="name" defaultValue={service?.name} maxLength={150} required />
-      <TextAreaField label="Description" name="description" defaultValue={service?.description} maxLength={2000} rows={3} />
-      <TextField label="Who can use it" name="eligibility" defaultValue={service?.eligibility} maxLength={500} />
-      <TextField label="Hours" name="hours" defaultValue={service?.hours} maxLength={200} />
-      <TextField label="How to get it" name="howToAccess" defaultValue={service?.howToAccess} maxLength={1000} />
-    </>
-  );
-}
-
-function Services({ provider, onChange }: { provider: AdminProvider; onChange: () => Promise<unknown> }) {
-  const editable = !provider.archivedAt;
-  const { busy, error, run } = useAction();
-  const save = async (serviceId: string, body: object) => {
-    await call('PATCH /admin/providers/:id/services/:serviceId', { params: { id: provider.id, serviceId }, body });
-    await onChange();
-  };
-  return (
-    <Panel
-      title="Services"
-      actions={
-        editable && (
-          <FormDialog
-            size="sm"
-            variant="secondary"
-            trigger="Add a service"
-            title="Add a service"
-            submit="Add service"
-            success="Service added"
-            action={async (form) => {
-              await call('POST /admin/providers/:id/services', { params: { id: provider.id }, body: readForm(form) });
-              await onChange();
-            }}
-          >
-            <ServiceFields />
-          </FormDialog>
-        )
-      }
-    >
-      {!!error && <div className="px-5 pb-3"><ErrorNote error={error} /></div>}
-      {provider.services.length ? (
-        <ul className="divide-y border-t text-sm">
-          {provider.services.map((service) => (
-            <li key={service.id} className="space-y-2 px-5 py-3">
-              <div>
-                <span className="font-medium">{service.name}</span>
-                {!service.active && <Badge variant="outline" className="ml-2">Hidden</Badge>}
-                {service.description && <p className="text-muted-foreground">{service.description}</p>}
-                {service.hours && <p className="text-muted-foreground">{service.hours}</p>}
-              </div>
-              {editable && (
-                <div className="flex flex-wrap gap-2">
-                  <FormDialog size="sm" variant="secondary" trigger="Edit" title={`Edit ${service.name}`} submit="Save" success="Service saved" action={(form) => save(service.id, readForm(form))}>
-                    <ServiceFields service={service} />
-                  </FormDialog>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => save(service.id, { active: !service.active }), 'Saved')}>{service.active ? 'Hide' : 'Show again'}</Button>
-                  <ConfirmButton
-                    size="sm"
-                    variant="ghost"
-                    title="Remove this service?"
-                    description="It is deleted from this provider. You can't undo this."
-                    success="Service removed"
-                    action={async () => {
-                      await call('DELETE /admin/providers/:id/services/:serviceId', { params: { id: provider.id, serviceId: service.id } });
-                      await onChange();
-                    }}
-                  >
-                    Remove
-                  </ConfirmButton>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="px-5 pb-5 text-sm text-muted-foreground">No services listed.</p>
-      )}
-    </Panel>
   );
 }

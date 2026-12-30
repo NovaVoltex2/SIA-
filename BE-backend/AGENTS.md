@@ -69,7 +69,7 @@ Authorization matrix: `test/authz-matrix.e2e-spec.ts` reads every route from the
 
 Load tests: k6 scripts in `load/` (`load/README.md`), data from `pnpm run load:seed` (synthetic, idempotent, refused in production; writes the gitignored `load/.fixtures.json`). Raise `THROTTLE_LIMIT` on the API under test (one generator IP and one officer account pass the default 100/min within seconds). Targets: p95 < 500 ms and < 1 % errors on non-AI routes; the chat turn on the fake model is reported, not gated.
 
-Demo portal: `../Demo/` is a standalone React app that calls every student, triage and admin endpoint (not `/portal`), and is the quickest way to try one in a browser (port 5173, `../Demo/README.md`). When you add, change or remove one of these routes or its response, update `../Demo/src/api/endpoints.ts`, `../Demo/src/api/types.ts` or `admin-types.ts`, and `../Demo/STUDENT_API_ENDPOINTS.md` or `ADMIN_API_ENDPOINTS.md` with it.
+Demo portal: `../Demo/` is a standalone React app that calls every student, provider (`/portal`), triage and admin endpoint, and is the quickest way to try one in a browser (port 5173, `../Demo/README.md`). When you add, change or remove one of these routes or its response, update `../Demo/src/api/endpoints.ts`, `../Demo/src/api/types.ts` or `admin-types.ts`, and `../Demo/STUDENT_API_ENDPOINTS.md`, `PROVIDER_API_ENDPOINTS.md` or `ADMIN_API_ENDPOINTS.md` with it.
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
